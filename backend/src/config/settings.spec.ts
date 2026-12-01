@@ -1,0 +1,49 @@
+import { describe, expect, it } from 'vitest';
+import { createSettings, settings } from './settings.js';
+
+describe('settings', () => {
+  it('exposes flat settings.<ENV> accessor', () => {
+    expect(settings.PORT).toBeTypeOf('number');
+    expect(settings.DATABASE_URL).toContain('postgresql://');
+  });
+
+  it('constructs DATABASE_URL with defaults and percent-encoded credentials', () => {
+    const result = createSettings({
+      POSTGRES_USER: 'user@name',
+      POSTGRES_PASSWORD: 'p@ss:word/1',
+      POSTGRES_DB: 'redhope',
+    });
+
+    expect(result).toEqual({
+      PORT: 3000,
+      POSTGRES_HOST: 'localhost',
+      POSTGRES_PORT: 5432,
+      POSTGRES_USER: 'user@name',
+      POSTGRES_PASSWORD: 'p@ss:word/1',
+      POSTGRES_DB: 'redhope',
+      POSTGRES_SCHEMA: 'public',
+      DATABASE_URL:
+        'postgresql://user%40name:p%40ss%3Aword%2F1@localhost:5432/redhope?schema=public',
+    });
+  });
+
+  it('throws when required postgres variables are missing', () => {
+    expect(() =>
+      createSettings({
+        POSTGRES_PASSWORD: 'secret',
+        POSTGRES_DB: 'redhope',
+      }),
+    ).toThrow('Missing required environment variable: POSTGRES_USER');
+  });
+
+  it('throws on invalid port numbers', () => {
+    expect(() =>
+      createSettings({
+        PORT: '3000abc',
+        POSTGRES_USER: 'redhope',
+        POSTGRES_PASSWORD: 'secret',
+        POSTGRES_DB: 'redhope',
+      }),
+    ).toThrow('Invalid port number for PORT: "3000abc"');
+  });
+});

@@ -47,10 +47,13 @@ redhope/
 
 ### 3.1 `backend/` (NestJS API)
 
-- **Runtime & Tooling:** Node.js ESM (`"type": "module"`), NestJS v12 (`@nestjs/platform-express`), TypeScript 6, Vitest (unit & e2e), `oxlint` (`--type-aware`), Prettier.
+- **Runtime & Tooling:** Node.js ESM (`"type": "module"`), NestJS v12 (`@nestjs/platform-express`), TypeScript 6, Prisma ORM 7 (`@prisma/client`, `@prisma/adapter-pg`), PostgreSQL 17, `@nestjs/config`, Vitest (unit & e2e), `oxlint` (`--type-aware`), Prettier.
 - **Current Baseline:**
-  - `src/main.ts` — Application bootstrap (listens on `PORT`, default `3000`).
-  - `src/app.module.ts` — Root NestJS module.
+  - `src/main.ts` — Application bootstrap (enables shutdown hooks, listens on `PORT`, default `3000`).
+  - `src/app.module.ts` — Root NestJS module (`ConfigModule.forRoot({ isGlobal: true })`, `PrismaModule`).
+  - `src/prisma/prisma.module.ts`, `src/prisma/prisma.service.ts` — Global database module wrapping `PrismaClient` with `PrismaPg` and NestJS `OnModuleInit`/`OnModuleDestroy` lifecycle hooks.
+  - `prisma/schema.prisma`, `prisma7.config.ts` — Prisma ORM 7 PostgreSQL schema and CLI config generating the client to `src/generated/prisma/`.
+  - `docker-compose.yml` — Local PostgreSQL 17 service (`postgres:17-alpine`) for development.
   - `src/app.controller.ts`, `src/app.service.ts` — Baseline sample controller/service.
   - `test/app.e2e-spec.ts` — E2E test setup using Vitest + Supertest.
 - **LLD Conventions:**

@@ -4,6 +4,9 @@ Instructions for AI coding agents working in the **RedHope** repository.
 
 ## 1. Core Engineering Standards
 
+### Simplicity
+- **Don't make things complicated.** Prefer simple, direct, and readable solutions over unnecessary abstractions, wrappers, factories, or over-engineering.
+
 ### Modularity
 - **Always write modular code.** Decompose features into small, cohesive, single-responsibility modules, functions, and components with explicit boundaries.
 - Keep files focused and readable. Split large files or functions by responsibility rather than letting logic accumulate in entrypoints, controllers, screens, or god-services.
