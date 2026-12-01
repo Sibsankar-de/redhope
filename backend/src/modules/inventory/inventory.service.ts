@@ -143,6 +143,11 @@ export class InventoryService {
     const [items, total] = await Promise.all([
       this.prisma.inventoryHistory.findMany({
         where,
+        include: {
+          updatedBy: {
+            select: { id: true, name: true, email: true },
+          },
+        },
         orderBy: { createdAt: 'desc' },
         skip: (query.page - 1) * query.limit,
         take: query.limit,

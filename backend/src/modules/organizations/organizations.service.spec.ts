@@ -116,4 +116,35 @@ describe('OrganizationsService', () => {
       service.getPublicOrganizationById('missing'),
     ).rejects.toBeInstanceOf(NotFoundException);
   });
+
+  it('resets rejected organization back to pending on verification submission', async () => {
+    const update = vi.fn().mockResolvedValue({
+      id: 'org-1',
+      verificationStatus: VerificationStatus.PENDING,
+      verificationNotes: 'Updated license doc',
+    });
+    const prisma = {
+      organization: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: 'org-1',
+          verificationStatus: VerificationStatus.REJECTED,
+        }),
+        update,
+      },
+    } as unknown as PrismaService;
+
+    const service = new OrganizationsService(prisma);
+    const result = await service.submitVerification('owner-1', {
+      verificationNotes: 'Updated license doc',
+    });
+
+    expect(update).toHaveBeenCalledWith({
+      where: { id: 'org-1' },
+      data: {
+        verificationNotes: 'Updated license doc',
+        verificationStatus: VerificationStatus.PENDING,
+      },
+    });
+    expect(result.verificationStatus).toBe(VerificationStatus.PENDING);
+  });
 });

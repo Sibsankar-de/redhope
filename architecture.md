@@ -103,8 +103,8 @@ redhope/
 - **Application ID / Namespace:** `com.redhope.app`.
 - **Phase 1 Package Structure (`app/src/main/java/com/redhope/app/`):**
   - `domain/` — Pure Kotlin domain models (`BloodGroup`, `UserProfile`, `DonorRegistration`, `Organization`, `BloodAvailability`, `BloodRequest`, `AppNotification`), `Validators`, and repository interfaces (`AuthRepository`, `ProfileRepository`, `OrganizationRepository`, `BloodRequestRepository`, `NotificationRepository`).
-  - `data/` — Reactive `StateFlow`-backed in-memory repository implementations (`InMemoryAuthProfileRepository`, `InMemoryOrganizationRepository`, `InMemoryBloodRequestRepository`, `InMemoryNotificationRepository`) and `SeedData` for Phase 1 local workflows (designed to be swapped for network/persistence adapters without changing domain or UI layers).
-  - `di/AppContainer.kt` — Lightweight manual dependency container wiring repositories into `RedHopeApp`.
+  - `data/` — Remote HTTP + JSON repositories (`ApiClient`, `ApiDtos`, `RemoteAuthProfileRepository`, `RemoteOrganizationRepository`, `RemoteBloodRequestRepository`, `RemoteNotificationRepository`) using `OkHttp` + `kotlinx.serialization`, plus `SharedPreferencesTokenStore` (`TokenStore`) for JWT session persistence.
+  - `di/AppContainer.kt` — Manual dependency container wiring `TokenStore`, `ApiClient` (`BuildConfig.API_BASE_URL`), and remote repositories into `RedHopeApp`.
   - `ui/theme/` — Swiss flat design tokens (`Color.kt`, `Type.kt`, `Tokens.kt`, `Theme.kt`).
   - `ui/components/` — Reusable stateless Compose primitives (`RedHopeCard`, `RedHopeButtons`, `RedHopeTextField`, `RedHopeBadge`, `BloodGroupSelector`, `RedHopeHeader`, `RedHopeStates`).
   - `ui/navigation/RedHopeApp.kt` — `NavHost`-based navigation for unauthenticated (`login`, `register`) and authenticated (`search`, `organization_detail`, `requests`, `create_request`, `notifications`, `profile`) flows.

@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Patch, Query } from '@nestjs/common';
+import { Body, Controller, Get, Param, Patch, Post, Query } from '@nestjs/common';
 import { CurrentUser, Public, Roles } from '../../common/auth/auth.decorators.js';
 import type { AuthenticatedUser } from '../../common/auth/auth.types.js';
 import { idParamSchema } from '../../common/schemas/common.schemas.js';
@@ -6,8 +6,10 @@ import { UserRole } from '../../generated/prisma/client.js';
 import { OrganizationsService } from './organizations.service.js';
 import {
   discoverOrganizationsQuerySchema,
+  submitVerificationSchema,
   updateOrganizationSchema,
   type DiscoverOrganizationsQuery,
+  type SubmitVerificationDto,
   type UpdateOrganizationDto,
 } from './schemas/organizations.schemas.js';
 
@@ -28,6 +30,15 @@ export class OrganizationsController {
     @Body({ schema: updateOrganizationSchema }) dto: UpdateOrganizationDto,
   ) {
     return this.organizationsService.updateMyOrganization(user.id, dto);
+  }
+
+  @Roles(UserRole.ORGANIZATION)
+  @Post('me/verification')
+  submitVerification(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body({ schema: submitVerificationSchema }) dto: SubmitVerificationDto,
+  ) {
+    return this.organizationsService.submitVerification(user.id, dto);
   }
 
   @Roles(UserRole.ORGANIZATION)

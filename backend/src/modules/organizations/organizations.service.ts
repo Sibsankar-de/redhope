@@ -8,6 +8,7 @@ import {
 import { PrismaService } from '../../prisma/prisma.service.js';
 import type {
   DiscoverOrganizationsQuery,
+  SubmitVerificationDto,
   UpdateOrganizationDto,
 } from './schemas/organizations.schemas.js';
 
@@ -45,6 +46,27 @@ export class OrganizationsService {
     return this.prisma.organization.update({
       where: { id: existing.id },
       data: dto,
+    });
+  }
+
+  async submitVerification(ownerId: string, dto: SubmitVerificationDto) {
+    const existing = await this.prisma.organization.findUnique({
+      where: { ownerId },
+      select: { id: true, verificationStatus: true },
+    });
+
+    if (!existing) {
+      throw new NotFoundException('Organization profile not found');
+    }
+
+    return this.prisma.organization.update({
+      where: { id: existing.id },
+      data: {
+        verificationNotes: dto.verificationNotes,
+        ...(existing.verificationStatus === VerificationStatus.REJECTED
+          ? { verificationStatus: VerificationStatus.PENDING }
+          : {}),
+      },
     });
   }
 

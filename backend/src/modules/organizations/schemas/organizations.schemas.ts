@@ -35,7 +35,12 @@ export const discoverOrganizationsQuerySchema = locationSearchQuerySchema.extend
   q: z.string().trim().min(1).optional(),
 });
 
+export const submitVerificationSchema = z.object({
+  verificationNotes: z.string().trim().min(3).max(1000),
+});
+
 export type UpdateOrganizationDto = z.infer<typeof updateOrganizationSchema>;
+export type SubmitVerificationDto = z.infer<typeof submitVerificationSchema>;
 export type DiscoverOrganizationsQuery = z.infer<
   typeof discoverOrganizationsQuerySchema
 >;
