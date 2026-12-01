@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { AuthNotice } from "@/components/auth-notice";
 import { VerificationBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -13,20 +14,53 @@ import {
 } from "@/components/ui/card";
 import { Input, Label, Select, Textarea } from "@/components/ui/input";
 import type { OrganizationProfile, OrganizationType } from "@/domain/types";
-import { organizationRepository } from "@/lib/data/local-repositories";
+import { ApiError } from "@/lib/api/client";
+import { organizationRepository } from "@/lib/api/repositories";
 
 export function ProfileManager() {
   const [org, setOrg] = React.useState<OrganizationProfile | null>(null);
   const [verificationNotes, setVerificationNotes] = React.useState("");
   const [message, setMessage] = React.useState<string | null>(null);
+  const [error, setError] = React.useState<{
+    text: string;
+    unauthorized: boolean;
+  } | null>(null);
   const [saving, setSaving] = React.useState(false);
 
   React.useEffect(() => {
-    organizationRepository.getCurrentOrganization().then((loaded) => {
-      setOrg(loaded);
-      setVerificationNotes(loaded.verificationNotes);
-    });
+    let active = true;
+    organizationRepository
+      .getMyOrganization()
+      .then((loaded) => {
+        if (!active) return;
+        setOrg(loaded);
+        setVerificationNotes(loaded.verificationNotes ?? "");
+      })
+      .catch((err) => {
+        if (!active) return;
+        const unauthorized =
+          err instanceof ApiError && (err.status === 401 || err.status === 403);
+        setError({
+          text:
+            err instanceof ApiError
+              ? err.message
+              : "Failed to load organization profile.",
+          unauthorized,
+        });
+      });
+    return () => {
+      active = false;
+    };
   }, []);
+
+  if (error && !org) {
+    return (
+      <AuthNotice
+        message={error.text}
+        isUnauthorized={error.unauthorized}
+      />
+    );
+  }
 
   if (!org) {
     return (
@@ -41,32 +75,54 @@ export function ProfileManager() {
     if (!org) return;
     setSaving(true);
     setMessage(null);
-    const updated = await organizationRepository.updateProfile({
-      name: org.name,
-      type: org.type,
-      licenseNumber: org.licenseNumber,
-      email: org.email,
-      phone: org.phone,
-      address: org.address,
-      city: org.city,
-      state: org.state,
-      postalCode: org.postalCode,
-      operatingHours: org.operatingHours,
-    });
-    setOrg(updated);
-    setSaving(false);
-    setMessage("Organization profile saved.");
+    setError(null);
+    try {
+      const updated = await organizationRepository.updateMyOrganization({
+        name: org.name,
+        type: org.type,
+        licenseNumber: org.licenseNumber,
+        email: org.email,
+        phone: org.phone,
+        address: org.address,
+        city: org.city,
+        state: org.state,
+        postalCode: org.postalCode,
+        operatingHours: org.operatingHours,
+      });
+      setOrg(updated);
+      setMessage("Organization profile saved.");
+    } catch (err) {
+      setError({
+        text:
+          err instanceof ApiError ? err.message : "Failed to save profile.",
+        unauthorized: false,
+      });
+    } finally {
+      setSaving(false);
+    }
   }
 
   async function handleSubmitVerification(e: React.FormEvent) {
     e.preventDefault();
     setSaving(true);
     setMessage(null);
-    const updated =
-      await organizationRepository.submitVerification(verificationNotes);
-    setOrg(updated);
-    setSaving(false);
-    setMessage("Verification packet submitted for administrative review.");
+    setError(null);
+    try {
+      const updated =
+        await organizationRepository.submitVerification(verificationNotes);
+      setOrg(updated);
+      setMessage("Verification packet submitted for administrative review.");
+    } catch (err) {
+      setError({
+        text:
+          err instanceof ApiError
+            ? err.message
+            : "Failed to submit verification.",
+        unauthorized: false,
+      });
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
@@ -85,6 +141,11 @@ export function ProfileManager() {
                 {message}
               </div>
             ) : null}
+            {error ? (
+              <div className="sm:col-span-2 rounded-sm border border-status-critical/40 bg-status-critical-bg px-3 py-2 text-xs text-status-critical">
+                {error.text}
+              </div>
+            ) : null}
 
             <div className="space-y-1.5 sm:col-span-2">
               <Label htmlFor="prof-name">Organization Name</Label>
@@ -92,6 +153,7 @@ export function ProfileManager() {
                 id="prof-name"
                 value={org.name}
                 onChange={(e) => setOrg({ ...org, name: e.target.value })}
+                required
               />
             </div>
 
@@ -104,10 +166,11 @@ export function ProfileManager() {
                   setOrg({ ...org, type: e.target.value as OrganizationType })
                 }
               >
-                <option value="blood_bank">Blood Bank</option>
-                <option value="hospital">Hospital</option>
-                <option value="ngo">NGO</option>
-                <option value="clinic">Clinic</option>
+                <option value="BLOOD_BANK">Blood Bank</option>
+                <option value="HOSPITAL">Hospital</option>
+                <option value="NGO">NGO</option>
+                <option value="CLINIC">Clinic</option>
+                <option value="OTHER">Other</option>
               </Select>
             </div>
 
@@ -115,9 +178,9 @@ export function ProfileManager() {
               <Label htmlFor="prof-license">License Number</Label>
               <Input
                 id="prof-license"
-                value={org.licenseNumber}
+                value={org.licenseNumber ?? ""}
                 onChange={(e) =>
-                  setOrg({ ...org, licenseNumber: e.target.value })
+                  setOrg({ ...org, licenseNumber: e.target.value || null })
                 }
               />
             </div>
@@ -126,8 +189,10 @@ export function ProfileManager() {
               <Label htmlFor="prof-email">Email</Label>
               <Input
                 id="prof-email"
+                type="email"
                 value={org.email}
                 onChange={(e) => setOrg({ ...org, email: e.target.value })}
+                required
               />
             </div>
 
@@ -137,6 +202,7 @@ export function ProfileManager() {
                 id="prof-phone"
                 value={org.phone}
                 onChange={(e) => setOrg({ ...org, phone: e.target.value })}
+                required
               />
             </div>
 
@@ -146,6 +212,7 @@ export function ProfileManager() {
                 id="prof-address"
                 value={org.address}
                 onChange={(e) => setOrg({ ...org, address: e.target.value })}
+                required
               />
             </div>
 
@@ -155,6 +222,7 @@ export function ProfileManager() {
                 id="prof-city"
                 value={org.city}
                 onChange={(e) => setOrg({ ...org, city: e.target.value })}
+                required
               />
             </div>
 
@@ -164,6 +232,7 @@ export function ProfileManager() {
                 id="prof-state"
                 value={org.state}
                 onChange={(e) => setOrg({ ...org, state: e.target.value })}
+                required
               />
             </div>
 
@@ -171,8 +240,10 @@ export function ProfileManager() {
               <Label htmlFor="prof-postal">Postal Code</Label>
               <Input
                 id="prof-postal"
-                value={org.postalCode}
-                onChange={(e) => setOrg({ ...org, postalCode: e.target.value })}
+                value={org.postalCode ?? ""}
+                onChange={(e) =>
+                  setOrg({ ...org, postalCode: e.target.value || null })
+                }
               />
             </div>
 
@@ -180,9 +251,9 @@ export function ProfileManager() {
               <Label htmlFor="prof-hours">Operating Hours</Label>
               <Input
                 id="prof-hours"
-                value={org.operatingHours}
+                value={org.operatingHours ?? ""}
                 onChange={(e) =>
-                  setOrg({ ...org, operatingHours: e.target.value })
+                  setOrg({ ...org, operatingHours: e.target.value || null })
                 }
               />
             </div>
@@ -219,6 +290,8 @@ export function ProfileManager() {
                 value={verificationNotes}
                 onChange={(e) => setVerificationNotes(e.target.value)}
                 placeholder="Provide license authority reference or inspection details..."
+                minLength={3}
+                required
               />
             </div>
           </CardContent>

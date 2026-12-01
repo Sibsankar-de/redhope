@@ -1,66 +1,94 @@
 import type {
-  ActivityItem,
-  AdminUserRecord,
+  AuthSession,
+  AuthUser,
   BloodGroup,
   BloodInventoryItem,
   BloodRequest,
+  BloodRequestResponse,
+  BloodRequestStatus,
   CreateDonorInput,
   Donor,
-  DonorStatus,
   InventoryHistoryEntry,
+  OrganizationDashboard,
   OrganizationProfile,
   OrganizationRegistrationInput,
-  RequestResponseDecision,
+  PaginatedResponse,
+  ResponseStatus,
+  UpdateOrganizationInput,
   VerificationStatus,
 } from "./types";
 
-export interface OrganizationRepository {
-  getCurrentOrganization(): Promise<OrganizationProfile>;
+export interface AuthRepository {
+  login(email: string, password: string): Promise<AuthSession>;
   registerOrganization(
     input: OrganizationRegistrationInput,
+  ): Promise<AuthSession & { organization: OrganizationProfile }>;
+  getMe(): Promise<
+    AuthUser & {
+      organization: Pick<
+        OrganizationProfile,
+        "id" | "name" | "type" | "verificationStatus" | "city" | "state"
+      > | null;
+    }
+  >;
+}
+
+export interface OrganizationRepository {
+  getMyOrganization(): Promise<
+    OrganizationProfile & { inventories: BloodInventoryItem[] }
+  >;
+  updateMyOrganization(
+    patch: UpdateOrganizationInput,
   ): Promise<OrganizationProfile>;
-  updateProfile(
-    patch: Partial<OrganizationRegistrationInput>,
-  ): Promise<OrganizationProfile>;
-  submitVerification(notes: string): Promise<OrganizationProfile>;
+  submitVerification(verificationNotes: string): Promise<OrganizationProfile>;
+  getDashboard(): Promise<OrganizationDashboard>;
 }
 
 export interface InventoryRepository {
-  listInventory(): Promise<BloodInventoryItem[]>;
-  updateStock(
+  getMyInventory(): Promise<{
+    organization: Pick<
+      OrganizationProfile,
+      "id" | "name" | "verificationStatus"
+    >;
+    items: BloodInventoryItem[];
+  }>;
+  updateBloodGroup(
     bloodGroup: BloodGroup,
-    newUnits: number,
-    minimumThreshold: number,
-    reason: string,
-  ): Promise<BloodInventoryItem[]>;
-  listHistory(): Promise<InventoryHistoryEntry[]>;
+    unitsAvailable: number,
+    reason?: string,
+  ): Promise<BloodInventoryItem>;
+  listHistory(bloodGroup?: BloodGroup): Promise<PaginatedResponse<InventoryHistoryEntry>>;
 }
 
 export interface DonorRepository {
-  listDonors(): Promise<Donor[]>;
+  listDonors(params?: {
+    bloodGroup?: BloodGroup;
+    q?: string;
+    scope?: "all" | "mine";
+  }): Promise<PaginatedResponse<Donor>>;
   createDonor(input: CreateDonorInput): Promise<Donor>;
-  updateDonorStatus(id: string, status: DonorStatus): Promise<Donor>;
+  updateDonorAvailability(id: string, isAvailable: boolean): Promise<Donor>;
 }
 
 export interface BloodRequestRepository {
-  listRequests(): Promise<BloodRequest[]>;
+  listRequests(params?: {
+    status?: BloodRequestStatus;
+  }): Promise<PaginatedResponse<BloodRequest>>;
   respondToRequest(
     requestId: string,
-    decision: RequestResponseDecision,
-    unitsCommitted: number,
-    note: string,
-  ): Promise<BloodRequest>;
-  markFulfilled(requestId: string): Promise<BloodRequest>;
+    status: ResponseStatus,
+    unitsOffered: number,
+    message?: string,
+  ): Promise<BloodRequestResponse>;
 }
 
 export interface AdminRepository {
-  listOrganizations(): Promise<OrganizationProfile[]>;
-  reviewOrganization(
+  listOrganizations(): Promise<PaginatedResponse<OrganizationProfile>>;
+  verifyOrganization(
     organizationId: string,
-    status: VerificationStatus,
-    notes: string,
+    status: Exclude<VerificationStatus, "PENDING">,
+    verificationNotes?: string,
   ): Promise<OrganizationProfile>;
-  listUsers(): Promise<AdminUserRecord[]>;
-  toggleUserActive(userId: string): Promise<AdminUserRecord>;
-  listActivity(): Promise<ActivityItem[]>;
+  listUsers(): Promise<PaginatedResponse<AuthUser>>;
+  updateUserStatus(userId: string, isActive: boolean): Promise<AuthUser>;
 }

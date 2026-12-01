@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { AuthNotice } from "@/components/auth-notice";
 import { VerificationBadge } from "@/components/status-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -21,28 +22,33 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import type {
-  AdminUserRecord,
+  AuthUser,
   OrganizationProfile,
   VerificationStatus,
 } from "@/domain/types";
-import { adminRepository } from "@/lib/data/local-repositories";
+import { ApiError } from "@/lib/api/client";
+import { adminRepository } from "@/lib/api/repositories";
 
 export function AdminConsole() {
   const [organizations, setOrganizations] = React.useState<
     OrganizationProfile[]
   >([]);
-  const [users, setUsers] = React.useState<AdminUserRecord[]>([]);
+  const [users, setUsers] = React.useState<AuthUser[]>([]);
   const [reviewNotes, setReviewNotes] = React.useState<Record<string, string>>(
     {},
   );
+  const [error, setError] = React.useState<{
+    text: string;
+    unauthorized: boolean;
+  } | null>(null);
 
   const loadAdminData = React.useCallback(async () => {
-    const [orgs, userList] = await Promise.all([
+    const [orgsRes, usersRes] = await Promise.all([
       adminRepository.listOrganizations(),
       adminRepository.listUsers(),
     ]);
-    setOrganizations(orgs);
-    setUsers(userList);
+    setOrganizations(orgsRes.items);
+    setUsers(usersRes.items);
   }, []);
 
   React.useEffect(() => {
@@ -50,35 +56,88 @@ export function AdminConsole() {
     Promise.all([
       adminRepository.listOrganizations(),
       adminRepository.listUsers(),
-    ]).then(([orgs, userList]) => {
-      if (!active) return;
-      setOrganizations(orgs);
-      setUsers(userList);
-    });
+    ])
+      .then(([orgsRes, usersRes]) => {
+        if (!active) return;
+        setOrganizations(orgsRes.items);
+        setUsers(usersRes.items);
+        setError(null);
+      })
+      .catch((err) => {
+        if (!active) return;
+        const unauthorized =
+          err instanceof ApiError && (err.status === 401 || err.status === 403);
+        setError({
+          text:
+            err instanceof ApiError
+              ? err.message
+              : "Failed to load admin console.",
+          unauthorized,
+        });
+      });
     return () => {
       active = false;
     };
   }, []);
 
-  async function handleReview(orgId: string, status: VerificationStatus) {
-    const note = reviewNotes[orgId] ?? "";
-    await adminRepository.reviewOrganization(orgId, status, note);
-    await loadAdminData();
+  async function handleReview(
+    orgId: string,
+    status: Exclude<VerificationStatus, "PENDING">,
+  ) {
+    setError(null);
+    try {
+      const note = reviewNotes[orgId] ?? "";
+      await adminRepository.verifyOrganization(orgId, status, note);
+      await loadAdminData();
+    } catch (err) {
+      setError({
+        text:
+          err instanceof ApiError
+            ? err.message
+            : "Failed to update verification.",
+        unauthorized: false,
+      });
+    }
   }
 
-  async function handleToggleUser(userId: string) {
-    await adminRepository.toggleUserActive(userId);
-    await loadAdminData();
+  async function handleToggleUser(user: AuthUser) {
+    setError(null);
+    try {
+      await adminRepository.updateUserStatus(user.id, !user.isActive);
+      await loadAdminData();
+    } catch (err) {
+      setError({
+        text:
+          err instanceof ApiError ? err.message : "Failed to update user.",
+        unauthorized: false,
+      });
+    }
+  }
+
+  if (error?.unauthorized) {
+    return (
+      <AuthNotice
+        title="Platform Admin Access Required"
+        message={error.text}
+        isUnauthorized
+      />
+    );
   }
 
   return (
     <div className="space-y-6">
+      {error ? (
+        <div className="rounded-sm border border-status-critical/40 bg-status-critical-bg px-3 py-2 text-xs text-status-critical">
+          {error.text}
+        </div>
+      ) : null}
+
       <Card>
         <CardHeader>
           <CardTitle>Organization Verification & Approval</CardTitle>
           <CardDescription>
             Review registered organizations, inspect license references, and
-            approve or reject platform access.
+            approve, reject, or suspend platform access.
           </CardDescription>
         </CardHeader>
         <CardContent className="p-0">
@@ -102,14 +161,16 @@ export function AdminConsole() {
                     </div>
                   </TableCell>
                   <TableCell className="font-mono text-xs">
-                    {org.licenseNumber}
+                    {org.licenseNumber ?? "—"}
                   </TableCell>
                   <TableCell>
                     <VerificationBadge status={org.verificationStatus} />
                   </TableCell>
                   <TableCell className="min-w-52">
                     <Input
-                      placeholder={org.verificationNotes || "Add review note..."}
+                      placeholder={
+                        org.verificationNotes ?? "Add review note..."
+                      }
                       value={reviewNotes[org.id] ?? ""}
                       onChange={(e) =>
                         setReviewNotes((prev) => ({
@@ -124,16 +185,16 @@ export function AdminConsole() {
                       <Button
                         size="sm"
                         variant="outline"
-                        onClick={() => handleReview(org.id, "approved")}
-                        disabled={org.verificationStatus === "approved"}
+                        onClick={() => handleReview(org.id, "VERIFIED")}
+                        disabled={org.verificationStatus === "VERIFIED"}
                       >
                         Approve
                       </Button>
                       <Button
                         size="sm"
                         variant="destructive"
-                        onClick={() => handleReview(org.id, "rejected")}
-                        disabled={org.verificationStatus === "rejected"}
+                        onClick={() => handleReview(org.id, "REJECTED")}
+                        disabled={org.verificationStatus === "REJECTED"}
                       >
                         Reject
                       </Button>
@@ -150,7 +211,7 @@ export function AdminConsole() {
         <CardHeader>
           <CardTitle>Platform & Organization Users</CardTitle>
           <CardDescription>
-            Manage operator accounts, roles, and access state.
+            Manage user accounts, roles, and active access state.
           </CardDescription>
         </CardHeader>
         <CardContent className="p-0">
@@ -158,7 +219,7 @@ export function AdminConsole() {
             <TableHeader>
               <TableRow>
                 <TableHead>User</TableHead>
-                <TableHead>Organization</TableHead>
+                <TableHead>City</TableHead>
                 <TableHead>Role</TableHead>
                 <TableHead>Access</TableHead>
                 <TableHead className="text-right">Action</TableHead>
@@ -173,22 +234,22 @@ export function AdminConsole() {
                       {user.email}
                     </div>
                   </TableCell>
-                  <TableCell>{user.organizationName}</TableCell>
+                  <TableCell>{user.city ?? "—"}</TableCell>
                   <TableCell className="font-mono text-xs uppercase">
-                    {user.role.replace("_", " ")}
+                    {user.role}
                   </TableCell>
                   <TableCell>
-                    <Badge variant={user.active ? "ok" : "critical"}>
-                      {user.active ? "ACTIVE" : "SUSPENDED"}
+                    <Badge variant={user.isActive ? "ok" : "critical"}>
+                      {user.isActive ? "ACTIVE" : "SUSPENDED"}
                     </Badge>
                   </TableCell>
                   <TableCell className="text-right">
                     <Button
                       size="sm"
                       variant="outline"
-                      onClick={() => handleToggleUser(user.id)}
+                      onClick={() => handleToggleUser(user)}
                     >
-                      {user.active ? "Suspend" : "Activate"}
+                      {user.isActive ? "Suspend" : "Activate"}
                     </Button>
                   </TableCell>
                 </TableRow>

@@ -1,164 +1,270 @@
 export const BLOOD_GROUPS = [
-  "A+",
-  "A-",
-  "B+",
-  "B-",
-  "AB+",
-  "AB-",
-  "O+",
-  "O-",
+  "A_POS",
+  "A_NEG",
+  "B_POS",
+  "B_NEG",
+  "AB_POS",
+  "AB_NEG",
+  "O_POS",
+  "O_NEG",
 ] as const;
 
 export type BloodGroup = (typeof BLOOD_GROUPS)[number];
 
-export type OrganizationType = "blood_bank" | "hospital" | "ngo" | "clinic";
+export const BLOOD_GROUP_LABELS: Record<BloodGroup, string> = {
+  A_POS: "A+",
+  A_NEG: "A-",
+  B_POS: "B+",
+  B_NEG: "B-",
+  AB_POS: "AB+",
+  AB_NEG: "AB-",
+  O_POS: "O+",
+  O_NEG: "O-",
+};
+
+export type OrganizationType =
+  | "BLOOD_BANK"
+  | "HOSPITAL"
+  | "NGO"
+  | "CLINIC"
+  | "OTHER";
 
 export type VerificationStatus =
-  | "pending"
-  | "under_review"
-  | "approved"
-  | "rejected";
+  | "PENDING"
+  | "VERIFIED"
+  | "REJECTED"
+  | "SUSPENDED";
 
 export type AvailabilityStatus =
-  | "available"
-  | "low"
-  | "critical"
-  | "unavailable";
+  | "AVAILABLE"
+  | "LOW"
+  | "CRITICAL"
+  | "OUT_OF_STOCK";
 
-export interface OrganizationProfile {
+export type UserRole = "USER" | "ORGANIZATION" | "ADMIN";
+
+export interface AuthUser {
   id: string;
-  name: string;
-  type: OrganizationType;
-  licenseNumber: string;
   email: string;
-  phone: string;
-  address: string;
-  city: string;
-  state: string;
-  postalCode: string;
-  operatingHours: string;
-  verificationStatus: VerificationStatus;
-  verificationNotes: string;
+  name: string;
+  phone: string | null;
+  role: UserRole;
+  isActive: boolean;
+  city: string | null;
+  state: string | null;
+  address: string | null;
   createdAt: string;
   updatedAt: string;
 }
 
-export interface OrganizationRegistrationInput {
+export interface AuthSession {
+  user: AuthUser;
+  accessToken: string;
+}
+
+export interface OrganizationProfile {
+  id: string;
+  ownerId: string;
   name: string;
   type: OrganizationType;
-  licenseNumber: string;
-  email: string;
+  description: string | null;
   phone: string;
+  email: string;
   address: string;
   city: string;
   state: string;
-  postalCode: string;
-  operatingHours: string;
+  postalCode: string | null;
+  licenseNumber: string | null;
+  operatingHours: string | null;
+  verificationStatus: VerificationStatus;
+  verificationNotes: string | null;
+  verifiedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  owner?: {
+    id: string;
+    name: string;
+    email: string;
+    phone: string | null;
+    isActive: boolean;
+  };
+}
+
+export interface OrganizationRegistrationInput {
+  email: string;
+  password: string;
+  name: string;
+  phone?: string;
+  organizationName: string;
+  type: OrganizationType;
+  description?: string;
+  orgPhone: string;
+  orgEmail: string;
+  address: string;
+  city: string;
+  state: string;
+  postalCode?: string;
+  licenseNumber?: string;
+  operatingHours?: string;
+}
+
+export interface UpdateOrganizationInput {
+  name?: string;
+  type?: OrganizationType;
+  description?: string | null;
+  phone?: string;
+  email?: string;
+  address?: string;
+  city?: string;
+  state?: string;
+  postalCode?: string | null;
+  licenseNumber?: string | null;
+  operatingHours?: string | null;
 }
 
 export interface BloodInventoryItem {
+  id: string;
+  organizationId: string;
   bloodGroup: BloodGroup;
   unitsAvailable: number;
-  minimumThreshold: number;
   status: AvailabilityStatus;
-  lastUpdatedAt: string;
+  notes: string | null;
+  updatedAt: string;
 }
 
 export interface InventoryHistoryEntry {
   id: string;
+  organizationId: string;
   bloodGroup: BloodGroup;
   previousUnits: number;
   newUnits: number;
-  delta: number;
-  reason: string;
-  updatedBy: string;
-  updatedAt: string;
+  changeDelta: number;
+  previousStatus: AvailabilityStatus;
+  newStatus: AvailabilityStatus;
+  reason: string | null;
+  updatedById: string;
+  updatedBy?: {
+    id: string;
+    name: string;
+    email: string;
+  };
+  createdAt: string;
 }
 
-export type DonorStatus = "active" | "deferred" | "inactive";
+export interface OrganizationDashboard {
+  organization: {
+    id: string;
+    name: string;
+    type: OrganizationType;
+    verificationStatus: VerificationStatus;
+    city: string;
+    state: string;
+  };
+  inventorySummary: {
+    totalUnitsAvailable: number;
+    lowOrCriticalGroups: BloodGroup[];
+    outOfStockGroups: BloodGroup[];
+    byBloodGroup: BloodInventoryItem[];
+  };
+  requestsSummary: {
+    openRequestsInPlatform: number;
+    targetedOpenRequests: number;
+    totalResponsesSubmitted: number;
+  };
+  donorsSummary: {
+    managedDonorsCount: number;
+  };
+  recentInventoryUpdates: InventoryHistoryEntry[];
+}
 
 export interface Donor {
   id: string;
+  userId: string | null;
+  managedByOrgId: string | null;
   fullName: string;
+  phone: string | null;
+  email: string | null;
   bloodGroup: BloodGroup;
-  phone: string;
-  email: string;
-  city: string;
+  age: number | null;
+  weightKg: number | null;
+  isAvailable: boolean;
   lastDonationDate: string | null;
-  eligibleToDonate: boolean;
-  status: DonorStatus;
+  city: string | null;
+  state: string | null;
+  address: string | null;
+  medicalNotes: string | null;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface CreateDonorInput {
   fullName: string;
   bloodGroup: BloodGroup;
-  phone: string;
-  email: string;
-  city: string;
-  lastDonationDate: string | null;
-  eligibleToDonate: boolean;
+  phone?: string;
+  email?: string;
+  city?: string;
+  isAvailable: boolean;
+  lastDonationDate?: string;
 }
 
-export type RequestUrgency = "critical" | "urgent" | "standard";
-export type BloodRequestStatus =
-  | "open"
-  | "responded"
-  | "fulfilled"
-  | "declined";
-export type RequestResponseDecision = "accepted" | "partial" | "declined";
+export type RequestUrgency = "CRITICAL" | "HIGH" | "NORMAL";
 
-export interface RequestResponse {
-  decision: RequestResponseDecision;
-  unitsCommitted: number;
-  note: string;
-  respondedAt: string;
+export type BloodRequestStatus =
+  | "OPEN"
+  | "ACCEPTED"
+  | "PARTIALLY_FULFILLED"
+  | "FULFILLED"
+  | "CANCELLED";
+
+export type ResponseStatus =
+  | "ACCEPTED"
+  | "PARTIALLY_FULFILLED"
+  | "FULFILLED"
+  | "REJECTED";
+
+export interface BloodRequestResponse {
+  id: string;
+  requestId: string;
+  organizationId: string;
+  status: ResponseStatus;
+  unitsOffered: number;
+  message: string | null;
+  createdAt: string;
+  updatedAt: string;
+  organization?: {
+    id: string;
+    name: string;
+    type: OrganizationType;
+    phone: string;
+    email: string;
+    city: string;
+    state: string;
+  };
 }
 
 export interface BloodRequest {
   id: string;
+  requesterId: string;
+  targetOrganizationId: string | null;
   patientName: string;
   bloodGroup: BloodGroup;
   unitsRequired: number;
   urgency: RequestUrgency;
-  hospitalName: string;
-  city: string;
-  contactPhone: string;
   status: BloodRequestStatus;
+  hospitalName: string | null;
+  address: string;
+  city: string;
+  state: string;
+  contactPhone: string;
+  notes: string | null;
   createdAt: string;
-  organizationResponse: RequestResponse | null;
+  updatedAt: string;
+  responses: BloodRequestResponse[];
 }
 
-export type ActivityCategory =
-  | "inventory"
-  | "request"
-  | "donor"
-  | "verification";
-
-export interface ActivityItem {
-  id: string;
-  category: ActivityCategory;
-  summary: string;
-  timestamp: string;
-}
-
-export type UserRole = "org_admin" | "staff" | "platform_admin";
-
-export interface AdminUserRecord {
-  id: string;
-  name: string;
-  email: string;
-  role: UserRole;
-  organizationName: string;
-  active: boolean;
-  createdAt: string;
-}
-
-export function computeAvailabilityStatus(
-  units: number,
-  minimumThreshold: number,
-): AvailabilityStatus {
-  if (units <= 0) return "unavailable";
-  if (units <= Math.max(2, Math.floor(minimumThreshold / 2))) return "critical";
-  if (units < minimumThreshold) return "low";
-  return "available";
+export interface PaginatedResponse<T> {
+  items: T[];
+  total: number;
+  page: number;
+  limit: number;
 }

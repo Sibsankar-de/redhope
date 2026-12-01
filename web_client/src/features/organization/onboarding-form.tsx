@@ -16,14 +16,20 @@ import type {
   OrganizationRegistrationInput,
   OrganizationType,
 } from "@/domain/types";
-import { organizationRepository } from "@/lib/data/local-repositories";
+import { ApiError } from "@/lib/api/client";
+import { authRepository } from "@/lib/api/repositories";
+import { setAccessToken } from "@/lib/auth/token";
 
 const EMPTY_FORM: OrganizationRegistrationInput = {
   name: "",
-  type: "blood_bank",
-  licenseNumber: "",
   email: "",
+  password: "",
   phone: "",
+  organizationName: "",
+  type: "BLOOD_BANK",
+  licenseNumber: "",
+  orgEmail: "",
+  orgPhone: "",
   address: "",
   city: "",
   state: "",
@@ -48,16 +54,23 @@ export function OnboardingForm() {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
-    if (!form.name.trim() || !form.licenseNumber.trim() || !form.email.trim()) {
-      setError("Organization name, license number, and email are required.");
-      return;
-    }
     setSubmitting(true);
     try {
-      await organizationRepository.registerOrganization(form);
+      const result = await authRepository.registerOrganization({
+        ...form,
+        phone: form.phone?.trim() || undefined,
+        postalCode: form.postalCode?.trim() || undefined,
+        licenseNumber: form.licenseNumber?.trim() || undefined,
+        operatingHours: form.operatingHours?.trim() || undefined,
+      });
+      setAccessToken(result.accessToken);
       router.push("/profile");
-    } catch {
-      setError("Unable to register organization. Please try again.");
+    } catch (err) {
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : "Unable to register organization. Please try again.",
+      );
     } finally {
       setSubmitting(false);
     }
@@ -69,8 +82,8 @@ export function OnboardingForm() {
         <CardHeader>
           <CardTitle>Organization Registration & Onboarding</CardTitle>
           <CardDescription>
-            Register a blood bank, hospital unit, NGO, or clinic to publish
-            blood availability and respond to requests.
+            Create an operator account and register your blood bank, hospital
+            unit, NGO, or clinic.
           </CardDescription>
         </CardHeader>
 
@@ -81,13 +94,58 @@ export function OnboardingForm() {
             </div>
           ) : null}
 
-          <div className="space-y-1.5 sm:col-span-2">
+          <div className="space-y-1.5">
+            <Label htmlFor="op-name">Operator Full Name</Label>
+            <Input
+              id="op-name"
+              placeholder="Dr. Meera Kulkarni"
+              value={form.name}
+              onChange={(e) => updateField("name", e.target.value)}
+              required
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="op-email">Operator Login Email</Label>
+            <Input
+              id="op-email"
+              type="email"
+              placeholder="operator@organization.org"
+              value={form.email}
+              onChange={(e) => updateField("email", e.target.value)}
+              required
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="op-password">Password (min 8 chars)</Label>
+            <Input
+              id="op-password"
+              type="password"
+              minLength={8}
+              value={form.password}
+              onChange={(e) => updateField("password", e.target.value)}
+              required
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="op-phone">Operator Phone (optional)</Label>
+            <Input
+              id="op-phone"
+              placeholder="+91 98200 11223"
+              value={form.phone ?? ""}
+              onChange={(e) => updateField("phone", e.target.value)}
+            />
+          </div>
+
+          <div className="space-y-1.5 sm:col-span-2 pt-2 border-t border-border">
             <Label htmlFor="org-name">Organization Name</Label>
             <Input
               id="org-name"
               placeholder="e.g., RedHope Regional Blood Bank"
-              value={form.name}
-              onChange={(e) => updateField("name", e.target.value)}
+              value={form.organizationName}
+              onChange={(e) => updateField("organizationName", e.target.value)}
               required
             />
           </div>
@@ -101,10 +159,11 @@ export function OnboardingForm() {
                 updateField("type", e.target.value as OrganizationType)
               }
             >
-              <option value="blood_bank">Blood Bank</option>
-              <option value="hospital">Hospital</option>
-              <option value="ngo">NGO</option>
-              <option value="clinic">Clinic</option>
+              <option value="BLOOD_BANK">Blood Bank</option>
+              <option value="HOSPITAL">Hospital</option>
+              <option value="NGO">NGO</option>
+              <option value="CLINIC">Clinic</option>
+              <option value="OTHER">Other</option>
             </Select>
           </div>
 
@@ -113,31 +172,30 @@ export function OnboardingForm() {
             <Input
               id="org-license"
               placeholder="e.g., BB-MH-2026-0114"
-              value={form.licenseNumber}
+              value={form.licenseNumber ?? ""}
               onChange={(e) => updateField("licenseNumber", e.target.value)}
-              required
             />
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="org-email">Official Email</Label>
+            <Label htmlFor="org-email">Organization Public Email</Label>
             <Input
               id="org-email"
               type="email"
               placeholder="ops@organization.org"
-              value={form.email}
-              onChange={(e) => updateField("email", e.target.value)}
+              value={form.orgEmail}
+              onChange={(e) => updateField("orgEmail", e.target.value)}
               required
             />
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="org-phone">Contact Phone</Label>
+            <Label htmlFor="org-phone">Organization Phone</Label>
             <Input
               id="org-phone"
               placeholder="+91 22 4000 1234"
-              value={form.phone}
-              onChange={(e) => updateField("phone", e.target.value)}
+              value={form.orgPhone}
+              onChange={(e) => updateField("orgPhone", e.target.value)}
               required
             />
           </div>
@@ -177,9 +235,8 @@ export function OnboardingForm() {
             <Label htmlFor="org-postal">Postal Code</Label>
             <Input
               id="org-postal"
-              value={form.postalCode}
+              value={form.postalCode ?? ""}
               onChange={(e) => updateField("postalCode", e.target.value)}
-              required
             />
           </div>
 
@@ -187,9 +244,8 @@ export function OnboardingForm() {
             <Label htmlFor="org-hours">Operating Hours</Label>
             <Input
               id="org-hours"
-              value={form.operatingHours}
+              value={form.operatingHours ?? ""}
               onChange={(e) => updateField("operatingHours", e.target.value)}
-              required
             />
           </div>
         </CardContent>

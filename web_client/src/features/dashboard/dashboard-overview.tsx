@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { AuthNotice } from "@/components/auth-notice";
 import {
   AvailabilityBadge,
   RequestStatusBadge,
@@ -16,83 +17,107 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import type {
-  ActivityItem,
-  BloodInventoryItem,
-  BloodRequest,
-  Donor,
-  OrganizationProfile,
-} from "@/domain/types";
 import {
-  adminRepository,
+  BLOOD_GROUP_LABELS,
+  type BloodRequest,
+  type OrganizationDashboard,
+} from "@/domain/types";
+import { ApiError } from "@/lib/api/client";
+import {
   bloodRequestRepository,
-  donorRepository,
-  inventoryRepository,
   organizationRepository,
-} from "@/lib/data/local-repositories";
+} from "@/lib/api/repositories";
 
 export function DashboardOverview() {
-  const [org, setOrg] = React.useState<OrganizationProfile | null>(null);
-  const [inventory, setInventory] = React.useState<BloodInventoryItem[]>([]);
+  const [dashboard, setDashboard] = React.useState<OrganizationDashboard | null>(
+    null,
+  );
   const [requests, setRequests] = React.useState<BloodRequest[]>([]);
-  const [donors, setDonors] = React.useState<Donor[]>([]);
-  const [activity, setActivity] = React.useState<ActivityItem[]>([]);
+  const [error, setError] = React.useState<{
+    text: string;
+    unauthorized: boolean;
+  } | null>(null);
 
   React.useEffect(() => {
+    let active = true;
     Promise.all([
-      organizationRepository.getCurrentOrganization(),
-      inventoryRepository.listInventory(),
-      bloodRequestRepository.listRequests(),
-      donorRepository.listDonors(),
-      adminRepository.listActivity(),
-    ]).then(([orgData, invData, reqData, donorData, actData]) => {
-      setOrg(orgData);
-      setInventory(invData);
-      setRequests(reqData);
-      setDonors(donorData);
-      setActivity(actData);
-    });
+      organizationRepository.getDashboard(),
+      bloodRequestRepository.listRequests({ status: "OPEN" }),
+    ])
+      .then(([dashData, reqData]) => {
+        if (!active) return;
+        setDashboard(dashData);
+        setRequests(reqData.items);
+      })
+      .catch((err) => {
+        if (!active) return;
+        const unauthorized =
+          err instanceof ApiError && (err.status === 401 || err.status === 403);
+        setError({
+          text:
+            err instanceof ApiError
+              ? err.message
+              : "Failed to load organization dashboard.",
+          unauthorized,
+        });
+      });
+
+    return () => {
+      active = false;
+    };
   }, []);
 
-  const totalUnits = inventory.reduce((sum, item) => sum + item.unitsAvailable, 0);
-  const alertGroups = inventory.filter(
-    (item) => item.status === "critical" || item.status === "unavailable",
-  ).length;
-  const openRequests = requests.filter((r) => r.status === "open");
-  const eligibleDonors = donors.filter((d) => d.eligibleToDonate).length;
+  if (error) {
+    return (
+      <AuthNotice message={error.text} isUnauthorized={error.unauthorized} />
+    );
+  }
+
+  if (!dashboard) {
+    return (
+      <div className="text-sm text-muted-foreground">
+        Loading organization dashboard...
+      </div>
+    );
+  }
+
+  const { organization, inventorySummary, requestsSummary, donorsSummary } =
+    dashboard;
+  const alertGroups =
+    inventorySummary.lowOrCriticalGroups.length +
+    inventorySummary.outOfStockGroups.length;
 
   return (
     <div className="space-y-6">
-      {org ? (
-        <div className="flex flex-col gap-3 rounded-sm border border-border bg-surface p-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2.5">
-              <span className="text-sm font-semibold">{org.name}</span>
-              <VerificationBadge status={org.verificationStatus} />
-            </div>
-            <p className="text-xs text-muted-foreground font-mono">
-              {org.licenseNumber} · {org.city}, {org.state} · {org.operatingHours}
-            </p>
+      <div className="flex flex-col gap-3 rounded-sm border border-border bg-surface p-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="space-y-1">
+          <div className="flex items-center gap-2.5">
+            <span className="text-sm font-semibold">{organization.name}</span>
+            <VerificationBadge status={organization.verificationStatus} />
           </div>
-          <div className="flex items-center gap-2">
-            <Link href="/inventory">
-              <Button size="sm" variant="outline">
-                Update Inventory
-              </Button>
-            </Link>
-            <Link href="/requests">
-              <Button size="sm">View Requests</Button>
-            </Link>
-          </div>
+          <p className="text-xs text-muted-foreground font-mono">
+            {organization.type.replace("_", " ")} · {organization.city},{" "}
+            {organization.state}
+          </p>
         </div>
-      ) : null}
+        <div className="flex items-center gap-2">
+          <Link href="/inventory">
+            <Button size="sm" variant="outline">
+              Update Inventory
+            </Button>
+          </Link>
+          <Link href="/requests">
+            <Button size="sm">View Requests</Button>
+          </Link>
+        </div>
+      </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Card>
           <CardHeader className="border-b-0 pb-1">
             <CardDescription>Total Units Available</CardDescription>
             <CardTitle className="text-2xl font-mono tabular-nums">
-              {totalUnits}
+              {inventorySummary.totalUnitsAvailable}
             </CardTitle>
           </CardHeader>
           <CardContent className="pt-0 text-xs text-muted-foreground">
@@ -102,13 +127,13 @@ export function DashboardOverview() {
 
         <Card>
           <CardHeader className="border-b-0 pb-1">
-            <CardDescription>Critical / Out of Stock</CardDescription>
+            <CardDescription>Low / Critical / Out</CardDescription>
             <CardTitle className="text-2xl font-mono tabular-nums text-status-critical">
               {alertGroups}
             </CardTitle>
           </CardHeader>
           <CardContent className="pt-0 text-xs text-muted-foreground">
-            Blood groups requiring restock
+            Blood groups requiring attention
           </CardContent>
         </Card>
 
@@ -116,23 +141,24 @@ export function DashboardOverview() {
           <CardHeader className="border-b-0 pb-1">
             <CardDescription>Open Blood Requests</CardDescription>
             <CardTitle className="text-2xl font-mono tabular-nums">
-              {openRequests.length}
+              {requestsSummary.openRequestsInPlatform}
             </CardTitle>
           </CardHeader>
           <CardContent className="pt-0 text-xs text-muted-foreground">
-            Awaiting organization response
+            {requestsSummary.targetedOpenRequests} targeted ·{" "}
+            {requestsSummary.totalResponsesSubmitted} responses sent
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader className="border-b-0 pb-1">
-            <CardDescription>Eligible Donors</CardDescription>
+            <CardDescription>Managed Donors</CardDescription>
             <CardTitle className="text-2xl font-mono tabular-nums">
-              {eligibleDonors}
+              {donorsSummary.managedDonorsCount}
             </CardTitle>
           </CardHeader>
           <CardContent className="pt-0 text-xs text-muted-foreground">
-            Of {donors.length} registered donors
+            Registered under your organization
           </CardContent>
         </Card>
       </div>
@@ -152,16 +178,14 @@ export function DashboardOverview() {
           </Link>
         </CardHeader>
         <CardContent className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-8">
-          {inventory.map((item) => (
+          {inventorySummary.byBloodGroup.map((item) => (
             <div
               key={item.bloodGroup}
               className="rounded-sm border border-border bg-surface p-3 flex flex-col justify-between gap-2"
             >
-              <div className="flex items-center justify-between">
-                <span className="text-base font-bold font-mono">
-                  {item.bloodGroup}
-                </span>
-              </div>
+              <span className="text-base font-bold font-mono">
+                {BLOOD_GROUP_LABELS[item.bloodGroup]}
+              </span>
               <div className="text-2xl font-semibold font-mono tabular-nums">
                 {item.unitsAvailable}
               </div>
@@ -175,9 +199,9 @@ export function DashboardOverview() {
         <Card>
           <CardHeader className="flex flex-row items-center justify-between">
             <div>
-              <CardTitle>Incoming Blood Requests</CardTitle>
+              <CardTitle>Open Blood Requests</CardTitle>
               <CardDescription>
-                Latest emergency and scheduled requests.
+                Latest open requests across the platform.
               </CardDescription>
             </div>
             <Link href="/requests">
@@ -187,7 +211,7 @@ export function DashboardOverview() {
             </Link>
           </CardHeader>
           <CardContent className="divide-y divide-border p-0">
-            {requests.slice(0, 4).map((req) => (
+            {requests.slice(0, 5).map((req) => (
               <div
                 key={req.id}
                 className="flex items-center justify-between gap-3 px-5 py-3"
@@ -195,10 +219,10 @@ export function DashboardOverview() {
                 <div className="space-y-0.5 min-w-0">
                   <div className="flex items-center gap-2">
                     <span className="font-mono text-sm font-bold text-primary">
-                      {req.bloodGroup}
+                      {BLOOD_GROUP_LABELS[req.bloodGroup]}
                     </span>
                     <span className="text-sm font-medium truncate">
-                      {req.hospitalName}
+                      {req.hospitalName || req.city}
                     </span>
                   </div>
                   <p className="text-xs text-muted-foreground font-mono">
@@ -211,30 +235,47 @@ export function DashboardOverview() {
                 </div>
               </div>
             ))}
+            {requests.length === 0 ? (
+              <div className="px-5 py-6 text-xs text-muted-foreground">
+                No open blood requests at the moment.
+              </div>
+            ) : null}
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader>
-            <CardTitle>Organization Activity</CardTitle>
+            <CardTitle>Recent Inventory Activity</CardTitle>
             <CardDescription>
-              Recent inventory, donor, request, and verification events.
+              Latest stock adjustments recorded by your organization.
             </CardDescription>
           </CardHeader>
           <CardContent className="divide-y divide-border p-0">
-            {activity.slice(0, 6).map((item) => (
-              <div key={item.id} className="px-5 py-3 flex flex-col gap-0.5">
+            {dashboard.recentInventoryUpdates.map((entry) => (
+              <div key={entry.id} className="px-5 py-3 flex flex-col gap-0.5">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono text-[11px] uppercase text-muted-foreground">
-                    {item.category}
+                  <span className="font-mono text-xs font-semibold">
+                    {BLOOD_GROUP_LABELS[entry.bloodGroup]}:{" "}
+                    {entry.previousUnits} → {entry.newUnits} (
+                    {entry.changeDelta > 0
+                      ? `+${entry.changeDelta}`
+                      : entry.changeDelta}
+                    )
                   </span>
                   <span className="font-mono text-[11px] text-muted-foreground">
-                    {new Date(item.timestamp).toLocaleString()}
+                    {new Date(entry.createdAt).toLocaleString()}
                   </span>
                 </div>
-                <p className="text-sm text-foreground">{item.summary}</p>
+                <p className="text-xs text-muted-foreground">
+                  {entry.reason || "Inventory update"}
+                </p>
               </div>
             ))}
+            {dashboard.recentInventoryUpdates.length === 0 ? (
+              <div className="px-5 py-6 text-xs text-muted-foreground">
+                No inventory updates recorded yet.
+              </div>
+            ) : null}
           </CardContent>
         </Card>
       </div>
