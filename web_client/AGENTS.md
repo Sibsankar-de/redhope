@@ -14,6 +14,7 @@ Instructions for AI coding agents working in `web_client/`. Follow both the root
 
 ## 1. Modularity & Code Quality
 
+- **Strict scope & clean code:** Only make the changes explicitly asked for—do not write unnecessary code, unrequested features, speculative refactors, or bad/hacky code.
 - **Follow a proper modular file structure:** Keep Next.js App Router pages/layouts thin and focused on routing and composition. Organize feature logic, domain types, API clients, hooks, and UI components into dedicated, single-responsibility modules rather than accumulating logic inside route files.
 - **Server vs. Client boundaries:** Default to React Server Components. Keep `'use client'` boundaries small and pushed down to interactive leaf components.
 - **Good LLD & clean code:** Define explicit TypeScript types/schemas at boundaries, isolate side effects, and never write bad or AI-tic comments (follow the root `AGENTS.md`).

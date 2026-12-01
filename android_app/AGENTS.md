@@ -4,6 +4,7 @@ Instructions for AI coding agents working in `android_app/`. Follow both the roo
 
 ## 1. Modularity & Code Quality
 
+- **Strict scope & clean code:** Only make the changes explicitly asked for—do not write unnecessary code, unrequested features, speculative refactors, or bad/hacky code.
 - **Follow a proper modular package structure:** Organize code cleanly by feature and architectural layer (UI screens/components, `ViewModel` state holders, domain use-cases/models, and data repositories/sources). Keep `MainActivity` and navigation hosts thin.
 - **Unidirectional Data Flow (UDF):** Keep `@Composable` screens stateless where possible by hoisting state into `ViewModel`s, exposing immutable UI state, and passing explicit event callbacks.
 - **Good LLD & clean code:** Define explicit Kotlin data classes, sealed UI states/events, and repository interfaces at boundaries. Isolate Android framework, network, and storage side effects from domain logic, and never write bad or AI-tic comments (follow the root `AGENTS.md`).

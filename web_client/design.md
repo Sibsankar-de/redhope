@@ -20,9 +20,11 @@ This document is the single source of truth for visual design, UI patterns, and 
 ## 2. Color System (`src/app/globals.css`)
 
 - **Single Source of Truth:** All colors live in `src/app/globals.css` via CSS custom properties and Tailwind CSS v4 `@theme` mappings.
-- **Current Baseline Tokens (`src/app/globals.css`):**
-  - `--background` / `--color-background` (`#ffffff` light, `#0a0a0a` dark)
-  - `--foreground` / `--color-foreground` (`#171717` light, `#ededed` dark)
+- **Semantic Tokens (`src/app/globals.css`):**
+  - Surfaces & Ink: `--background`, `--foreground`, `--surface`, `--surface-elevated`, `--muted`, `--muted-foreground`
+  - Borders & Focus: `--border`, `--border-strong`, `--ring`
+  - Brand & Actions: `--primary` (`#c81e1e` light / `#e03131` dark), `--primary-foreground`, `--destructive`, `--destructive-foreground`
+  - Status Indicators: `--status-ok` / `--status-ok-bg`, `--status-warn` / `--status-warn-bg`, `--status-critical` / `--status-critical-bg`, `--status-info` / `--status-info-bg`
 - **Rules:**
   - Never hardcode hex, `rgb()`, `hsl()`, or `oklch()` values inside React components or feature stylesheets.
   - Never use raw palette classes (e.g., `bg-red-600`, `text-zinc-500`) when a semantic token exists or should be defined in `globals.css` (e.g., `bg-background`, `text-foreground`, `bg-primary`, `text-muted-foreground`, `border-border`).
@@ -51,7 +53,7 @@ This document is the single source of truth for visual design, UI patterns, and 
 
 ## 5. Component Architecture (`shadcn/ui`)
 
-- **Location:** All base UI primitives live in `src/components/ui/` following **shadcn/ui** structure and conventions (e.g., `cva` variants, `cn` class-merging helper, accessible Radix/Base primitives).
+- **Location:** All base UI primitives live in `src/components/ui/` (`button.tsx`, `badge.tsx`, `card.tsx`, `input.tsx`, `table.tsx`) following **shadcn/ui** structure and conventions (`cva` variants, `cn` helper in `src/lib/utils.ts`).
 - **Composition:**
   - Build feature and page UIs by composing primitives from `src/components/ui/` rather than writing raw `<button>`, `<input>`, or ad-hoc modal/card markup.
   - Customize shadcn primitives to match the flat Swiss aesthetic (crisp borders, sharp or minimal consistent radius, flat surfaces, no heavy shadows).

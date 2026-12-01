@@ -4,6 +4,10 @@ Instructions for AI coding agents working in the **RedHope** repository.
 
 ## 1. Core Engineering Standards
 
+### Scope & Code Discipline
+- **Only do what is asked.** Make only the changes explicitly requested. Do not add unrequested features, speculative refactors, extra abstractions, dead code, or unrelated edits.
+- **No unnecessary or bad code.** Keep every line purposeful, clean, and maintainable. Do not introduce workarounds, hacks, duplicated logic, or sloppy implementations.
+
 ### Simplicity
 - **Don't make things complicated.** Prefer simple, direct, and readable solutions over unnecessary abstractions, wrappers, factories, or over-engineering.
 
