@@ -94,7 +94,6 @@ fun RedHopeApp(
                         onEmailChange = authViewModel::onLoginEmailChange,
                         onPasswordChange = authViewModel::onLoginPasswordChange,
                         onSubmit = authViewModel::submitLogin,
-                        onUseDemoAccount = authViewModel::fillDemoCredentials,
                         onNavigateToRegister = { navController.navigate(Routes.REGISTER) }
                     )
                 }
@@ -105,6 +104,7 @@ fun RedHopeApp(
                         onEmailChange = authViewModel::onRegisterEmailChange,
                         onPhoneChange = authViewModel::onRegisterPhoneChange,
                         onCityChange = authViewModel::onRegisterCityChange,
+                        onStateChange = authViewModel::onRegisterStateChange,
                         onBloodGroupChange = authViewModel::onRegisterBloodGroupChange,
                         onPasswordChange = authViewModel::onRegisterPasswordChange,
                         onSubmit = authViewModel::submitRegister,
@@ -136,6 +136,7 @@ private fun AuthenticatedShell(
 
     val searchState by searchViewModel.uiState.collectAsState()
     val requests by requestsViewModel.requests.collectAsState()
+    val requestsError by requestsViewModel.errorMessage.collectAsState()
     val requestFormState by requestsViewModel.formState.collectAsState()
     val notifications by notificationsViewModel.notifications.collectAsState()
     val profileState by profileViewModel.uiState.collectAsState()
@@ -208,6 +209,7 @@ private fun AuthenticatedShell(
                     onBloodGroupSelected = searchViewModel::onBloodGroupSelected,
                     onLocationQueryChange = searchViewModel::onLocationQueryChange,
                     onClearFilters = searchViewModel::clearFilters,
+                    onRefresh = searchViewModel::refreshSearch,
                     onOrganizationClick = { orgId ->
                         searchViewModel.openOrganization(orgId)
                         navController.navigate(Routes.ORGANIZATION_DETAIL)
@@ -235,8 +237,9 @@ private fun AuthenticatedShell(
             composable(Routes.REQUESTS) {
                 RequestsScreen(
                     requests = requests,
+                    errorMessage = requestsError,
+                    onRefreshClick = requestsViewModel::refreshRequests,
                     onCreateNewClick = { navController.navigate(Routes.CREATE_REQUEST) },
-                    onAdvanceStatusClick = requestsViewModel::advanceRequestStatus,
                     onCancelRequestClick = requestsViewModel::cancelRequest
                 )
             }
@@ -248,12 +251,15 @@ private fun AuthenticatedShell(
                     onBloodGroupChange = requestsViewModel::onBloodGroupChange,
                     onUnitsChange = requestsViewModel::onUnitsChange,
                     onHospitalNameChange = requestsViewModel::onHospitalNameChange,
+                    onAddressChange = requestsViewModel::onAddressChange,
                     onCityChange = requestsViewModel::onCityChange,
+                    onStateChange = requestsViewModel::onStateChange,
                     onContactPhoneChange = requestsViewModel::onContactPhoneChange,
                     onUrgencyChange = requestsViewModel::onUrgencyChange,
                     onNotesChange = requestsViewModel::onNotesChange,
                     onSubmit = {
                         requestsViewModel.submitRequest {
+                            notificationsViewModel.refresh()
                             navController.navigate(Routes.REQUESTS) {
                                 popUpTo(Routes.CREATE_REQUEST) { inclusive = true }
                                 launchSingleTop = true
@@ -289,6 +295,8 @@ private fun AuthenticatedShell(
                     onFullNameChange = profileViewModel::onFullNameChange,
                     onPhoneChange = profileViewModel::onPhoneChange,
                     onCityChange = profileViewModel::onCityChange,
+                    onStateChange = profileViewModel::onStateChange,
+                    onAddressChange = profileViewModel::onAddressChange,
                     onBloodGroupChange = profileViewModel::onBloodGroupChange,
                     onAvailableToggle = profileViewModel::onAvailableToggle,
                     onLastDonationDateChange = profileViewModel::onLastDonationDateChange,

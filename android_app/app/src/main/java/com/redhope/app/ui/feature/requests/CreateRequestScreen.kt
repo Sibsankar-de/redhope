@@ -39,7 +39,9 @@ fun CreateRequestScreen(
     onBloodGroupChange: (BloodGroup) -> Unit,
     onUnitsChange: (String) -> Unit,
     onHospitalNameChange: (String) -> Unit,
+    onAddressChange: (String) -> Unit,
     onCityChange: (String) -> Unit,
+    onStateChange: (String) -> Unit,
     onContactPhoneChange: (String) -> Unit,
     onUrgencyChange: (RequestUrgency) -> Unit,
     onNotesChange: (String) -> Unit,
@@ -136,8 +138,15 @@ fun CreateRequestScreen(
             RedHopeTextField(
                 value = state.hospitalName,
                 onValueChange = onHospitalNameChange,
-                label = "Hospital / Organization Name",
-                errorMessage = state.hospitalNameError
+                label = "Hospital / Organization Name (Optional)"
+            )
+            Spacer(modifier = Modifier.height(RedHopeSpacing.md))
+
+            RedHopeTextField(
+                value = state.address,
+                onValueChange = onAddressChange,
+                label = "Street Address",
+                errorMessage = state.addressError
             )
             Spacer(modifier = Modifier.height(RedHopeSpacing.md))
 
@@ -146,6 +155,14 @@ fun CreateRequestScreen(
                 onValueChange = onCityChange,
                 label = "City",
                 errorMessage = state.cityError
+            )
+            Spacer(modifier = Modifier.height(RedHopeSpacing.md))
+
+            RedHopeTextField(
+                value = state.state,
+                onValueChange = onStateChange,
+                label = "State",
+                errorMessage = state.stateError
             )
             Spacer(modifier = Modifier.height(RedHopeSpacing.md))
 

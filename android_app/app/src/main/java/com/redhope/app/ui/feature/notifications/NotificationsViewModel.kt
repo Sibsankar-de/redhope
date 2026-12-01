@@ -17,6 +17,16 @@ class NotificationsViewModel(
 
     val notifications: StateFlow<List<AppNotification>> = notificationRepository.notifications
 
+    init {
+        refresh()
+    }
+
+    fun refresh() {
+        scope.launch {
+            notificationRepository.refreshNotifications()
+        }
+    }
+
     fun markAsRead(notificationId: String) {
         scope.launch {
             notificationRepository.markAsRead(notificationId)

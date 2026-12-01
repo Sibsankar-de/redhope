@@ -11,7 +11,8 @@ interface ProfileRepository {
         fullName: String,
         phone: String,
         city: String,
-        bloodGroup: BloodGroup?
+        state: String,
+        address: String
     ): Result<UserProfile>
 
     suspend fun registerAsDonor(

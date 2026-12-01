@@ -25,17 +25,20 @@ import com.redhope.app.ui.components.BadgeTone
 import com.redhope.app.ui.components.RedHopeCard
 import com.redhope.app.ui.components.RedHopeDivider
 import com.redhope.app.ui.components.RedHopeEmptyState
+import com.redhope.app.ui.components.RedHopeErrorBanner
 import com.redhope.app.ui.components.RedHopeOutlinedButton
 import com.redhope.app.ui.components.RedHopePrimaryButton
 import com.redhope.app.ui.components.RedHopeScreenHeader
 import com.redhope.app.ui.components.RedHopeStatusBadge
+import com.redhope.app.ui.components.RedHopeTextButton
 import com.redhope.app.ui.theme.RedHopeSpacing
 
 @Composable
 fun RequestsScreen(
     requests: List<BloodRequest>,
+    errorMessage: String?,
+    onRefreshClick: () -> Unit,
     onCreateNewClick: () -> Unit,
-    onAdvanceStatusClick: (String) -> Unit,
     onCancelRequestClick: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -47,8 +50,17 @@ fun RequestsScreen(
         item {
             RedHopeScreenHeader(
                 title = "Blood Requests",
-                subtitle = "Create emergency requests & track status"
+                subtitle = "Create emergency requests & track responses",
+                trailingAction = {
+                    RedHopeTextButton(text = "Refresh", onClick = onRefreshClick)
+                }
             )
+        }
+
+        if (errorMessage != null) {
+            item {
+                RedHopeErrorBanner(message = errorMessage)
+            }
         }
 
         item {
@@ -75,7 +87,6 @@ fun RequestsScreen(
             ) { request ->
                 BloodRequestCard(
                     request = request,
-                    onAdvanceStatusClick = { onAdvanceStatusClick(request.id) },
                     onCancelClick = { onCancelRequestClick(request.id) }
                 )
             }
@@ -86,7 +97,6 @@ fun RequestsScreen(
 @Composable
 private fun BloodRequestCard(
     request: BloodRequest,
-    onAdvanceStatusClick: () -> Unit,
     onCancelClick: () -> Unit
 ) {
     val isActive = request.status != RequestStatus.FULFILLED && request.status != RequestStatus.CANCELLED
@@ -126,7 +136,9 @@ private fun BloodRequestCard(
         )
         Spacer(modifier = Modifier.height(RedHopeSpacing.xs))
         Text(
-            text = "${request.hospitalName}, ${request.city}",
+            text = listOf(request.hospitalName, request.address, request.city, request.state)
+                .filter { it.isNotBlank() }
+                .joinToString(", "),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -139,7 +151,7 @@ private fun BloodRequestCard(
         if (request.matchedOrganizationName != null) {
             Spacer(modifier = Modifier.height(RedHopeSpacing.sm))
             Text(
-                text = "Matched: ${request.matchedOrganizationName}",
+                text = "Responded by: ${request.matchedOrganizationName}",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.primary
             )
@@ -163,21 +175,11 @@ private fun BloodRequestCard(
             Spacer(modifier = Modifier.height(RedHopeSpacing.md))
             RedHopeDivider()
             Spacer(modifier = Modifier.height(RedHopeSpacing.sm))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(RedHopeSpacing.sm)
-            ) {
-                RedHopeOutlinedButton(
-                    text = "Update Status",
-                    onClick = onAdvanceStatusClick,
-                    modifier = Modifier.weight(1f)
-                )
-                RedHopeOutlinedButton(
-                    text = "Cancel",
-                    onClick = onCancelClick,
-                    modifier = Modifier.weight(1f)
-                )
-            }
+            RedHopeOutlinedButton(
+                text = "Cancel Request",
+                onClick = onCancelClick,
+                modifier = Modifier.fillMaxWidth()
+            )
         }
     }
 }
@@ -185,9 +187,9 @@ private fun BloodRequestCard(
 @Composable
 private fun RequestProgressTrack(status: RequestStatus) {
     val activeStep = when (status) {
-        RequestStatus.SUBMITTED -> 1
-        RequestStatus.SEARCHING -> 2
-        RequestStatus.MATCHED -> 3
+        RequestStatus.OPEN -> 1
+        RequestStatus.ACCEPTED -> 2
+        RequestStatus.PARTIALLY_FULFILLED -> 3
         RequestStatus.FULFILLED -> 4
         RequestStatus.CANCELLED -> 0
     }
@@ -215,13 +217,13 @@ private fun RequestProgressTrack(status: RequestStatus) {
 private fun RequestUrgency.toBadgeTone(): BadgeTone = when (this) {
     RequestUrgency.CRITICAL -> BadgeTone.PRIMARY
     RequestUrgency.HIGH -> BadgeTone.WARNING
-    RequestUrgency.STANDARD -> BadgeTone.NEUTRAL
+    RequestUrgency.NORMAL -> BadgeTone.NEUTRAL
 }
 
 private fun RequestStatus.toBadgeTone(): BadgeTone = when (this) {
-    RequestStatus.SUBMITTED -> BadgeTone.INFO
-    RequestStatus.SEARCHING -> BadgeTone.WARNING
-    RequestStatus.MATCHED -> BadgeTone.SUCCESS
+    RequestStatus.OPEN -> BadgeTone.INFO
+    RequestStatus.ACCEPTED -> BadgeTone.SUCCESS
+    RequestStatus.PARTIALLY_FULFILLED -> BadgeTone.WARNING
     RequestStatus.FULFILLED -> BadgeTone.SUCCESS
     RequestStatus.CANCELLED -> BadgeTone.NEUTRAL
 }

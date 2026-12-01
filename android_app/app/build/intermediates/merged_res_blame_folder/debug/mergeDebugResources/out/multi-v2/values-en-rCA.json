@@ -1,27 +1,27 @@
 {
     "logs": [
         {
-            "outputFile": "com.redhope.app-mergeDebugResources-36:/values-en-rCA/values-en-rCA.xml",
+            "outputFile": "com.redhope.app-mergeDebugResources-41:/values-en-rCA/values-en-rCA.xml",
             "map": [
                 {
-                    "source": "/home/sibsankar_de/.gradle/caches/9.2.0/transforms/29e99ff8547503eb73a91ac8dc37b974/transformed/foundation/res/values-en-rCA/values-en-rCA.xml",
+                    "source": "/home/sibsankar_de/.gradle/caches/9.2.0/transforms/aa0bf00a7f2e29664d1d6c7d78ffa611/transformed/material/res/values-en-rCA/values-en-rCA.xml",
                     "from": {
-                        "startLines": "2,3,4",
-                        "startColumns": "4,4,4",
-                        "startOffsets": "55,159,245",
-                        "endColumns": "103,85,84",
-                        "endOffsets": "154,240,325"
+                        "startLines": "2",
+                        "startColumns": "4",
+                        "startOffsets": "55",
+                        "endColumns": "87",
+                        "endOffsets": "138"
                     },
                     "to": {
-                        "startLines": "2,98,99",
-                        "startColumns": "4,4,4",
-                        "startOffsets": "105,9878,9964",
-                        "endColumns": "103,85,84",
-                        "endOffsets": "204,9959,10044"
+                        "startLines": "84",
+                        "startColumns": "4",
+                        "startOffsets": "8718",
+                        "endColumns": "87",
+                        "endOffsets": "8801"
                     }
                 },
                 {
-                    "source": "/home/sibsankar_de/.gradle/caches/9.2.0/transforms/5d44e4f07e70c305bf7554943198bf56/transformed/material3/res/values-en-rCA/values-en-rCA.xml",
+                    "source": "/home/sibsankar_de/.gradle/caches/9.2.0/transforms/689f577a85a79035b34c568657d33f67/transformed/material3/res/values-en-rCA/values-en-rCA.xml",
                     "from": {
                         "startLines": "2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67",
                         "startColumns": "4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4",
@@ -38,7 +38,7 @@
                     }
                 },
                 {
-                    "source": "/home/sibsankar_de/.gradle/caches/9.2.0/transforms/133d345e72e2a37140d33baf134e22dc/transformed/ui/res/values-en-rCA/values-en-rCA.xml",
+                    "source": "/home/sibsankar_de/.gradle/caches/9.2.0/transforms/c2273c878741176b2bbf2412af9d8304/transformed/ui/res/values-en-rCA/values-en-rCA.xml",
                     "from": {
                         "startLines": "2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21",
                         "startColumns": "4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4",
@@ -55,7 +55,24 @@
                     }
                 },
                 {
-                    "source": "/home/sibsankar_de/.gradle/caches/9.2.0/transforms/8ce4c2a40219eafd6d597bee99e9d6cf/transformed/core-1.17.0/res/values-en-rCA/values-en-rCA.xml",
+                    "source": "/home/sibsankar_de/.gradle/caches/9.2.0/transforms/f97eb724250e3ee16ca57b8bd0151b62/transformed/foundation/res/values-en-rCA/values-en-rCA.xml",
+                    "from": {
+                        "startLines": "2,3,4",
+                        "startColumns": "4,4,4",
+                        "startOffsets": "55,159,245",
+                        "endColumns": "103,85,84",
+                        "endOffsets": "154,240,325"
+                    },
+                    "to": {
+                        "startLines": "2,98,99",
+                        "startColumns": "4,4,4",
+                        "startOffsets": "105,9878,9964",
+                        "endColumns": "103,85,84",
+                        "endOffsets": "204,9959,10044"
+                    }
+                },
+                {
+                    "source": "/home/sibsankar_de/.gradle/caches/9.2.0/transforms/051b07eead991221ea50ba0b108054d0/transformed/core-1.17.0/res/values-en-rCA/values-en-rCA.xml",
                     "from": {
                         "startLines": "2,3,4,5,6,7,8,9",
                         "startColumns": "4,4,4,4,4,4,4,4",
@@ -69,23 +86,6 @@
                         "startOffsets": "305,401,503,602,701,805,907,9514",
                         "endColumns": "95,101,98,98,103,101,115,100",
                         "endOffsets": "396,498,597,696,800,902,1018,9610"
-                    }
-                },
-                {
-                    "source": "/home/sibsankar_de/.gradle/caches/9.2.0/transforms/1bdafc3d98d05a8a3e60a92a75cfdf74/transformed/material/res/values-en-rCA/values-en-rCA.xml",
-                    "from": {
-                        "startLines": "2",
-                        "startColumns": "4",
-                        "startOffsets": "55",
-                        "endColumns": "87",
-                        "endOffsets": "138"
-                    },
-                    "to": {
-                        "startLines": "84",
-                        "startColumns": "4",
-                        "startOffsets": "8718",
-                        "endColumns": "87",
-                        "endOffsets": "8801"
                     }
                 }
             ]

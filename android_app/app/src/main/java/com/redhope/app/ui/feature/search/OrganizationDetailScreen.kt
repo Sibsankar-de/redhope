@@ -66,7 +66,11 @@ fun OrganizationDetailScreen(
                         color = MaterialTheme.colorScheme.onBackground
                     )
                     Text(
-                        text = "${organization.type.displayName} • ${organization.distanceKm} km away",
+                        text = if (organization.distanceKm != null) {
+                            "${organization.type.displayName} • ${organization.distanceKm} km away"
+                        } else {
+                            "${organization.type.displayName} • ${organization.city}"
+                        },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

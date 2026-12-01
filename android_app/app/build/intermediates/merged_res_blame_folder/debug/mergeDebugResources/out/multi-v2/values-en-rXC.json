@@ -1,10 +1,10 @@
 {
     "logs": [
         {
-            "outputFile": "com.redhope.app-mergeDebugResources-36:/values-en-rXC/values-en-rXC.xml",
+            "outputFile": "com.redhope.app-mergeDebugResources-41:/values-en-rXC/values-en-rXC.xml",
             "map": [
                 {
-                    "source": "/home/sibsankar_de/.gradle/caches/9.2.0/transforms/8ce4c2a40219eafd6d597bee99e9d6cf/transformed/core-1.17.0/res/values-en-rXC/values-en-rXC.xml",
+                    "source": "/home/sibsankar_de/.gradle/caches/9.2.0/transforms/051b07eead991221ea50ba0b108054d0/transformed/core-1.17.0/res/values-en-rXC/values-en-rXC.xml",
                     "from": {
                         "startLines": "2,3,4,5,6,7,8,9",
                         "startColumns": "4,4,4,4,4,4,4,4",
@@ -21,41 +21,7 @@
                     }
                 },
                 {
-                    "source": "/home/sibsankar_de/.gradle/caches/9.2.0/transforms/1bdafc3d98d05a8a3e60a92a75cfdf74/transformed/material/res/values-en-rXC/values-en-rXC.xml",
-                    "from": {
-                        "startLines": "2",
-                        "startColumns": "4",
-                        "startOffsets": "55",
-                        "endColumns": "190",
-                        "endOffsets": "241"
-                    },
-                    "to": {
-                        "startLines": "76",
-                        "startColumns": "4",
-                        "startOffsets": "15408",
-                        "endColumns": "190",
-                        "endOffsets": "15594"
-                    }
-                },
-                {
-                    "source": "/home/sibsankar_de/.gradle/caches/9.2.0/transforms/29e99ff8547503eb73a91ac8dc37b974/transformed/foundation/res/values-en-rXC/values-en-rXC.xml",
-                    "from": {
-                        "startLines": "2,3",
-                        "startColumns": "4,4",
-                        "startOffsets": "55,243",
-                        "endColumns": "187,186",
-                        "endOffsets": "238,425"
-                    },
-                    "to": {
-                        "startLines": "90,91",
-                        "startColumns": "4,4",
-                        "startOffsets": "18004,18192",
-                        "endColumns": "187,186",
-                        "endOffsets": "18187,18374"
-                    }
-                },
-                {
-                    "source": "/home/sibsankar_de/.gradle/caches/9.2.0/transforms/133d345e72e2a37140d33baf134e22dc/transformed/ui/res/values-en-rXC/values-en-rXC.xml",
+                    "source": "/home/sibsankar_de/.gradle/caches/9.2.0/transforms/c2273c878741176b2bbf2412af9d8304/transformed/ui/res/values-en-rXC/values-en-rXC.xml",
                     "from": {
                         "startLines": "2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20",
                         "startColumns": "4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4",
@@ -72,7 +38,7 @@
                     }
                 },
                 {
-                    "source": "/home/sibsankar_de/.gradle/caches/9.2.0/transforms/5d44e4f07e70c305bf7554943198bf56/transformed/material3/res/values-en-rXC/values-en-rXC.xml",
+                    "source": "/home/sibsankar_de/.gradle/caches/9.2.0/transforms/689f577a85a79035b34c568657d33f67/transformed/material3/res/values-en-rXC/values-en-rXC.xml",
                     "from": {
                         "startLines": "2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61",
                         "startColumns": "4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4",
@@ -86,6 +52,40 @@
                         "startOffsets": "2872,3092,3309,3523,3740,3941,4139,4349,4588,4806,5045,5231,5431,5625,5825,6046,6274,6481,6711,6937,7166,7427,7649,7868,8089,8314,8509,8709,8927,9153,9352,9555,9760,9990,10231,10440,10641,10820,11018,11214,11421,11611,11801,11991,12196,12378,12564,12768,12972,13174,13376,13566,13775,13979,14186,14405,14588,14789,14987,15195",
                         "endColumns": "219,216,213,216,200,197,209,238,217,238,185,199,193,199,220,227,206,229,225,228,260,221,218,220,224,194,199,217,225,198,202,204,229,240,208,200,178,197,195,206,189,189,189,204,181,185,203,203,201,201,189,208,203,206,218,182,200,197,207,212",
                         "endOffsets": "3087,3304,3518,3735,3936,4134,4344,4583,4801,5040,5226,5426,5620,5820,6041,6269,6476,6706,6932,7161,7422,7644,7863,8084,8309,8504,8704,8922,9148,9347,9550,9755,9985,10226,10435,10636,10815,11013,11209,11416,11606,11796,11986,12191,12373,12559,12763,12967,13169,13371,13561,13770,13974,14181,14400,14583,14784,14982,15190,15403"
+                    }
+                },
+                {
+                    "source": "/home/sibsankar_de/.gradle/caches/9.2.0/transforms/f97eb724250e3ee16ca57b8bd0151b62/transformed/foundation/res/values-en-rXC/values-en-rXC.xml",
+                    "from": {
+                        "startLines": "2,3",
+                        "startColumns": "4,4",
+                        "startOffsets": "55,243",
+                        "endColumns": "187,186",
+                        "endOffsets": "238,425"
+                    },
+                    "to": {
+                        "startLines": "90,91",
+                        "startColumns": "4,4",
+                        "startOffsets": "18004,18192",
+                        "endColumns": "187,186",
+                        "endOffsets": "18187,18374"
+                    }
+                },
+                {
+                    "source": "/home/sibsankar_de/.gradle/caches/9.2.0/transforms/aa0bf00a7f2e29664d1d6c7d78ffa611/transformed/material/res/values-en-rXC/values-en-rXC.xml",
+                    "from": {
+                        "startLines": "2",
+                        "startColumns": "4",
+                        "startOffsets": "55",
+                        "endColumns": "190",
+                        "endOffsets": "241"
+                    },
+                    "to": {
+                        "startLines": "76",
+                        "startColumns": "4",
+                        "startOffsets": "15408",
+                        "endColumns": "190",
+                        "endOffsets": "15594"
                     }
                 }
             ]

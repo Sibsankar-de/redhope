@@ -9,7 +9,7 @@ import com.redhope.app.ui.navigation.RedHopeApp
 import com.redhope.app.ui.theme.RedHopeTheme
 
 class MainActivity : ComponentActivity() {
-    private val appContainer by lazy { AppContainer() }
+    private val appContainer by lazy { AppContainer(applicationContext) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

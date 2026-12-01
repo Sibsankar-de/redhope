@@ -1,17 +1,33 @@
 package com.redhope.app.domain.model
 
-enum class RequestUrgency(val displayName: String) {
-    CRITICAL("Critical"),
-    HIGH("High"),
-    STANDARD("Standard")
+enum class RequestUrgency(
+    val displayName: String,
+    val apiValue: String
+) {
+    CRITICAL("Critical", "CRITICAL"),
+    HIGH("High", "HIGH"),
+    NORMAL("Normal", "NORMAL");
+
+    companion object {
+        fun fromApiValue(value: String): RequestUrgency =
+            entries.firstOrNull { it.apiValue.equals(value, ignoreCase = true) } ?: HIGH
+    }
 }
 
-enum class RequestStatus(val displayName: String) {
-    SUBMITTED("Submitted"),
-    SEARCHING("Searching"),
-    MATCHED("Matched"),
-    FULFILLED("Fulfilled"),
-    CANCELLED("Cancelled")
+enum class RequestStatus(
+    val displayName: String,
+    val apiValue: String
+) {
+    OPEN("Open", "OPEN"),
+    ACCEPTED("Accepted", "ACCEPTED"),
+    PARTIALLY_FULFILLED("Partial", "PARTIALLY_FULFILLED"),
+    FULFILLED("Fulfilled", "FULFILLED"),
+    CANCELLED("Cancelled", "CANCELLED");
+
+    companion object {
+        fun fromApiValue(value: String): RequestStatus =
+            entries.firstOrNull { it.apiValue.equals(value, ignoreCase = true) } ?: OPEN
+    }
 }
 
 data class BloodRequest(
@@ -20,7 +36,9 @@ data class BloodRequest(
     val bloodGroup: BloodGroup,
     val unitsNeeded: Int,
     val hospitalName: String,
+    val address: String,
     val city: String,
+    val state: String,
     val contactPhone: String,
     val urgency: RequestUrgency,
     val notes: String,
@@ -34,8 +52,11 @@ data class CreateBloodRequestInput(
     val bloodGroup: BloodGroup,
     val unitsNeeded: Int,
     val hospitalName: String,
+    val address: String,
     val city: String,
+    val state: String,
     val contactPhone: String,
     val urgency: RequestUrgency,
-    val notes: String
+    val notes: String,
+    val targetOrganizationId: String? = null
 )

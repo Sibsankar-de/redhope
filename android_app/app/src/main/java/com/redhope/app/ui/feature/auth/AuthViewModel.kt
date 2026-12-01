@@ -28,6 +28,7 @@ data class RegisterFormState(
     val email: String = "",
     val phone: String = "",
     val city: String = "",
+    val state: String = "",
     val bloodGroup: BloodGroup? = null,
     val password: String = "",
     val fullNameError: String? = null,
@@ -53,6 +54,12 @@ class AuthViewModel(
     private val _registerState = MutableStateFlow(RegisterFormState())
     val registerState: StateFlow<RegisterFormState> = _registerState.asStateFlow()
 
+    init {
+        scope.launch {
+            authRepository.restoreSession()
+        }
+    }
+
     fun onLoginEmailChange(value: String) {
         _loginState.update { it.copy(email = value, emailError = null, authError = null) }
     }
@@ -61,22 +68,10 @@ class AuthViewModel(
         _loginState.update { it.copy(password = value, passwordError = null, authError = null) }
     }
 
-    fun fillDemoCredentials() {
-        _loginState.update {
-            it.copy(
-                email = "demo@redhope.org",
-                password = "password123",
-                emailError = null,
-                passwordError = null,
-                authError = null
-            )
-        }
-    }
-
     fun submitLogin() {
         val current = _loginState.value
         val emailError = Validators.validateEmail(current.email)
-        val passwordError = Validators.validatePassword(current.password)
+        val passwordError = Validators.validatePassword(current.password, minLength = 1)
 
         if (emailError != null || passwordError != null) {
             _loginState.update {
@@ -118,6 +113,10 @@ class AuthViewModel(
         _registerState.update { it.copy(city = value, cityError = null, authError = null) }
     }
 
+    fun onRegisterStateChange(value: String) {
+        _registerState.update { it.copy(state = value, authError = null) }
+    }
+
     fun onRegisterBloodGroupChange(value: BloodGroup?) {
         _registerState.update { it.copy(bloodGroup = value, authError = null) }
     }
@@ -128,11 +127,11 @@ class AuthViewModel(
 
     fun submitRegister() {
         val current = _registerState.value
-        val nameError = Validators.validateRequired(current.fullName, "Full name")
+        val nameError = Validators.validateMinLength(current.fullName, 2, "Full name")
         val emailError = Validators.validateEmail(current.email)
         val phoneError = Validators.validatePhone(current.phone)
         val cityError = Validators.validateRequired(current.city, "City")
-        val passwordError = Validators.validatePassword(current.password)
+        val passwordError = Validators.validatePassword(current.password, minLength = 8)
 
         if (nameError != null || emailError != null || phoneError != null || cityError != null || passwordError != null) {
             _registerState.update {
@@ -154,6 +153,7 @@ class AuthViewModel(
                 email = current.email,
                 phone = current.phone,
                 city = current.city,
+                state = current.state,
                 bloodGroup = current.bloodGroup,
                 password = current.password
             )

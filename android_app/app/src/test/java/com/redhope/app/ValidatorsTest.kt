@@ -16,9 +16,9 @@ class ValidatorsTest {
 
     @Test
     fun `validatePassword enforces minimum length`() {
-        assertNull(Validators.validatePassword("secret1"))
-        assertNotNull(Validators.validatePassword(""))
-        assertNotNull(Validators.validatePassword("12345"))
+        assertNull(Validators.validatePassword("password123", minLength = 8))
+        assertNotNull(Validators.validatePassword("", minLength = 1))
+        assertNotNull(Validators.validatePassword("short", minLength = 8))
     }
 
     @Test
@@ -29,11 +29,11 @@ class ValidatorsTest {
     }
 
     @Test
-    fun `validateUnits enforces range 1 to 20`() {
+    fun `validateUnits enforces range 1 to 50`() {
         assertNull(Validators.validateUnits("1"))
-        assertNull(Validators.validateUnits("20"))
+        assertNull(Validators.validateUnits("50"))
         assertNotNull(Validators.validateUnits("0"))
-        assertNotNull(Validators.validateUnits("21"))
+        assertNotNull(Validators.validateUnits("51"))
         assertNotNull(Validators.validateUnits("abc"))
     }
 }

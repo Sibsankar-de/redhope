@@ -19,6 +19,8 @@ data class ProfileUiState(
     val fullName: String = "",
     val phone: String = "",
     val city: String = "",
+    val state: String = "",
+    val address: String = "",
     val bloodGroup: BloodGroup? = null,
     val isDonorRegistered: Boolean = false,
     val isAvailableToDonate: Boolean = true,
@@ -52,6 +54,8 @@ class ProfileViewModel(
                             fullName = profile.fullName,
                             phone = profile.phone,
                             city = profile.city,
+                            state = profile.state,
+                            address = profile.address,
                             bloodGroup = profile.bloodGroup,
                             isDonorRegistered = profile.isDonor,
                             isAvailableToDonate = profile.donorRegistration?.isAvailable ?: true,
@@ -78,6 +82,14 @@ class ProfileViewModel(
         _uiState.update { it.copy(city = value, cityError = null, feedbackMessage = null, errorMessage = null) }
     }
 
+    fun onStateChange(value: String) {
+        _uiState.update { it.copy(state = value, feedbackMessage = null, errorMessage = null) }
+    }
+
+    fun onAddressChange(value: String) {
+        _uiState.update { it.copy(address = value, feedbackMessage = null, errorMessage = null) }
+    }
+
     fun onBloodGroupChange(value: BloodGroup?) {
         _uiState.update { it.copy(bloodGroup = value, donorBloodGroupError = null, feedbackMessage = null, errorMessage = null) }
     }
@@ -96,8 +108,8 @@ class ProfileViewModel(
 
     fun saveProfile() {
         val current = _uiState.value
-        val nameError = Validators.validateRequired(current.fullName, "Full name")
-        val phoneError = Validators.validatePhone(current.phone)
+        val nameError = Validators.validateMinLength(current.fullName, 2, "Full name")
+        val phoneError = if (current.phone.isNotBlank()) Validators.validatePhone(current.phone) else null
         val cityError = Validators.validateRequired(current.city, "City")
 
         if (nameError != null || phoneError != null || cityError != null) {
@@ -117,7 +129,8 @@ class ProfileViewModel(
                 fullName = current.fullName,
                 phone = current.phone,
                 city = current.city,
-                bloodGroup = current.bloodGroup
+                state = current.state,
+                address = current.address
             )
             _uiState.update { state ->
                 result.fold(

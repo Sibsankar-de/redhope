@@ -18,6 +18,7 @@ data class SearchUiState(
     val locationQuery: String = "",
     val organizations: List<Organization> = emptyList(),
     val isLoading: Boolean = false,
+    val errorMessage: String? = null,
     val selectedOrganization: Organization? = null
 )
 
@@ -49,30 +50,55 @@ class SearchViewModel(
         refreshSearch()
     }
 
+    fun refreshSearch() {
+        val current = _uiState.value
+        _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+        scope.launch {
+            runCatching {
+                organizationRepository.searchOrganizations(
+                    bloodGroup = current.selectedBloodGroup,
+                    locationQuery = current.locationQuery
+                )
+            }.fold(
+                onSuccess = { results ->
+                    _uiState.update {
+                        it.copy(
+                            organizations = results,
+                            isLoading = false,
+                            errorMessage = null
+                        )
+                    }
+                },
+                onFailure = { err ->
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            errorMessage = err.message ?: "Unable to load organizations."
+                        )
+                    }
+                }
+            )
+        }
+    }
+
     fun openOrganization(organizationId: String) {
         scope.launch {
-            val organization = organizationRepository.getOrganizationById(organizationId)
-            _uiState.update { it.copy(selectedOrganization = organization) }
+            runCatching {
+                organizationRepository.getOrganizationById(organizationId)
+            }.fold(
+                onSuccess = { organization ->
+                    _uiState.update { it.copy(selectedOrganization = organization) }
+                },
+                onFailure = { err ->
+                    _uiState.update {
+                        it.copy(errorMessage = err.message ?: "Unable to load organization details.")
+                    }
+                }
+            )
         }
     }
 
     fun closeOrganization() {
         _uiState.update { it.copy(selectedOrganization = null) }
-    }
-
-    private fun refreshSearch() {
-        val current = _uiState.value
-        scope.launch {
-            val results = organizationRepository.searchOrganizations(
-                bloodGroup = current.selectedBloodGroup,
-                locationQuery = current.locationQuery
-            )
-            _uiState.update {
-                it.copy(
-                    organizations = results,
-                    isLoading = false
-                )
-            }
-        }
     }
 }

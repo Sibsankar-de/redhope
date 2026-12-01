@@ -33,6 +33,7 @@ fun RegisterScreen(
     onEmailChange: (String) -> Unit,
     onPhoneChange: (String) -> Unit,
     onCityChange: (String) -> Unit,
+    onStateChange: (String) -> Unit,
     onBloodGroupChange: (BloodGroup?) -> Unit,
     onPasswordChange: (String) -> Unit,
     onSubmit: () -> Unit,
@@ -91,8 +92,15 @@ fun RegisterScreen(
             )
             Spacer(modifier = Modifier.height(RedHopeSpacing.md))
 
+            RedHopeTextField(
+                value = state.state,
+                onValueChange = onStateChange,
+                label = "State (Optional)"
+            )
+            Spacer(modifier = Modifier.height(RedHopeSpacing.md))
+
             Text(
-                text = "Blood Group (Optional)",
+                text = "Register as Donor Now? (Optional)",
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.onSurface
             )
@@ -106,7 +114,7 @@ fun RegisterScreen(
             RedHopeTextField(
                 value = state.password,
                 onValueChange = onPasswordChange,
-                label = "Password",
+                label = "Password (min 8 characters)",
                 errorMessage = state.passwordError,
                 visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)

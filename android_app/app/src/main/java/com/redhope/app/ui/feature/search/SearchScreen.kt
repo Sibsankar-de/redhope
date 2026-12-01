@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -28,9 +27,11 @@ import com.redhope.app.ui.components.BloodGroupSelector
 import com.redhope.app.ui.components.RedHopeCard
 import com.redhope.app.ui.components.RedHopeDivider
 import com.redhope.app.ui.components.RedHopeEmptyState
+import com.redhope.app.ui.components.RedHopeErrorBanner
 import com.redhope.app.ui.components.RedHopeScreenHeader
 import com.redhope.app.ui.components.RedHopeSectionHeader
 import com.redhope.app.ui.components.RedHopeStatusBadge
+import com.redhope.app.ui.components.RedHopeTextButton
 import com.redhope.app.ui.components.RedHopeTextField
 import com.redhope.app.ui.theme.RedHopeSpacing
 
@@ -40,6 +41,7 @@ fun SearchScreen(
     onBloodGroupSelected: (BloodGroup?) -> Unit,
     onLocationQueryChange: (String) -> Unit,
     onClearFilters: () -> Unit,
+    onRefresh: () -> Unit,
     onOrganizationClick: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -51,8 +53,17 @@ fun SearchScreen(
         item {
             RedHopeScreenHeader(
                 title = "Find Blood",
-                subtitle = "Search verified blood banks & hospitals nearby"
+                subtitle = "Search verified blood banks & hospitals nearby",
+                trailingAction = {
+                    RedHopeTextButton(text = "Refresh", onClick = onRefresh)
+                }
             )
+        }
+
+        if (state.errorMessage != null) {
+            item {
+                RedHopeErrorBanner(message = state.errorMessage)
+            }
         }
 
         item {
@@ -60,7 +71,7 @@ fun SearchScreen(
                 value = state.locationQuery,
                 onValueChange = onLocationQueryChange,
                 label = "City, area, or organization",
-                placeholder = "e.g. Bengaluru, Residency Road",
+                placeholder = "e.g. Bengaluru",
                 leadingIcon = {
                     Icon(
                         imageVector = Icons.Outlined.Search,
@@ -83,7 +94,7 @@ fun SearchScreen(
 
         item {
             RedHopeSectionHeader(
-                title = "Nearby Organizations (${state.organizations.size})"
+                title = "Verified Organizations (${state.organizations.size})"
             )
         }
 
@@ -91,7 +102,7 @@ fun SearchScreen(
             item {
                 RedHopeEmptyState(
                     title = "No matching organizations",
-                    message = "Try clearing the blood group filter or searching a broader city.",
+                    message = "Try clearing filters or searching another city.",
                     actionLabel = "Clear Filters",
                     onActionClick = onClearFilters
                 )
@@ -152,11 +163,19 @@ private fun OrganizationSummaryCard(
                 }
             }
 
-            Text(
-                text = "${organization.distanceKm} km",
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary
-            )
+            if (organization.distanceKm != null) {
+                Text(
+                    text = "${organization.distanceKm} km",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            } else if (organization.city.isNotBlank()) {
+                Text(
+                    text = organization.city,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(RedHopeSpacing.sm))
@@ -171,7 +190,9 @@ private fun OrganizationSummaryCard(
                 tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Text(
-                text = "${organization.address}, ${organization.city}",
+                text = listOf(organization.address, organization.city, organization.state)
+                    .filter { it.isNotBlank() }
+                    .joinToString(", "),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -187,20 +208,15 @@ private fun OrganizationSummaryCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (selectedAvailability != null) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(RedHopeSpacing.sm),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    RedHopeStatusBadge(
-                        text = "${selectedAvailability.bloodGroup.label}: ${selectedAvailability.unitsAvailable} units",
-                        tone = selectedAvailability.level.toBadgeTone()
-                    )
-                }
+                RedHopeStatusBadge(
+                    text = "${selectedAvailability.bloodGroup.label}: ${selectedAvailability.unitsAvailable} units",
+                    tone = selectedAvailability.level.toBadgeTone()
+                )
             } else {
                 Text(
-                    text = "${organization.availableGroupsCount()} of 8 blood groups in stock",
+                    text = "Tap to view blood availability",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
 
@@ -216,5 +232,6 @@ private fun OrganizationSummaryCard(
 internal fun AvailabilityLevel.toBadgeTone(): BadgeTone = when (this) {
     AvailabilityLevel.AVAILABLE -> BadgeTone.SUCCESS
     AvailabilityLevel.LOW -> BadgeTone.WARNING
+    AvailabilityLevel.CRITICAL -> BadgeTone.PRIMARY
     AvailabilityLevel.OUT_OF_STOCK -> BadgeTone.NEUTRAL
 }

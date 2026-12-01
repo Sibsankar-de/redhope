@@ -22,14 +22,18 @@ data class CreateRequestFormState(
     val bloodGroup: BloodGroup = BloodGroup.O_POSITIVE,
     val unitsText: String = "1",
     val hospitalName: String = "",
+    val address: String = "",
     val city: String = "",
+    val state: String = "",
     val contactPhone: String = "",
     val urgency: RequestUrgency = RequestUrgency.CRITICAL,
     val notes: String = "",
+    val targetOrganizationId: String? = null,
     val patientNameError: String? = null,
     val unitsError: String? = null,
-    val hospitalNameError: String? = null,
+    val addressError: String? = null,
     val cityError: String? = null,
+    val stateError: String? = null,
     val contactPhoneError: String? = null,
     val isSubmitting: Boolean = false,
     val submitError: String? = null
@@ -46,13 +50,33 @@ class RequestsViewModel(
     private val _formState = MutableStateFlow(CreateRequestFormState())
     val formState: StateFlow<CreateRequestFormState> = _formState.asStateFlow()
 
+    private val _errorMessage = MutableStateFlow<String?>(null)
+    val errorMessage: StateFlow<String?> = _errorMessage.asStateFlow()
+
+    init {
+        refreshRequests()
+    }
+
+    fun refreshRequests() {
+        scope.launch {
+            _errorMessage.value = null
+            bloodRequestRepository.refreshRequests().onFailure { err ->
+                _errorMessage.value = err.message ?: "Unable to load blood requests."
+            }
+        }
+    }
+
     fun prefillFromOrganization(organization: Organization) {
         _formState.update {
             it.copy(
                 hospitalName = organization.name,
+                address = organization.address,
                 city = organization.city,
-                hospitalNameError = null,
-                cityError = null
+                state = organization.state,
+                targetOrganizationId = organization.id,
+                addressError = null,
+                cityError = null,
+                stateError = null
             )
         }
     }
@@ -70,11 +94,19 @@ class RequestsViewModel(
     }
 
     fun onHospitalNameChange(value: String) {
-        _formState.update { it.copy(hospitalName = value, hospitalNameError = null, submitError = null) }
+        _formState.update { it.copy(hospitalName = value, submitError = null) }
+    }
+
+    fun onAddressChange(value: String) {
+        _formState.update { it.copy(address = value, addressError = null, submitError = null) }
     }
 
     fun onCityChange(value: String) {
         _formState.update { it.copy(city = value, cityError = null, submitError = null) }
+    }
+
+    fun onStateChange(value: String) {
+        _formState.update { it.copy(state = value, stateError = null, submitError = null) }
     }
 
     fun onContactPhoneChange(value: String) {
@@ -91,19 +123,21 @@ class RequestsViewModel(
 
     fun submitRequest(onSuccess: () -> Unit) {
         val current = _formState.value
-        val patientError = Validators.validateRequired(current.patientName, "Patient name")
+        val patientError = Validators.validateMinLength(current.patientName, 2, "Patient name")
         val unitsError = Validators.validateUnits(current.unitsText)
-        val hospitalError = Validators.validateRequired(current.hospitalName, "Hospital or location")
+        val addressError = Validators.validateMinLength(current.address, 3, "Address")
         val cityError = Validators.validateRequired(current.city, "City")
+        val stateError = Validators.validateRequired(current.state, "State")
         val phoneError = Validators.validatePhone(current.contactPhone)
 
-        if (patientError != null || unitsError != null || hospitalError != null || cityError != null || phoneError != null) {
+        if (patientError != null || unitsError != null || addressError != null || cityError != null || stateError != null || phoneError != null) {
             _formState.update {
                 it.copy(
                     patientNameError = patientError,
                     unitsError = unitsError,
-                    hospitalNameError = hospitalError,
+                    addressError = addressError,
                     cityError = cityError,
+                    stateError = stateError,
                     contactPhoneError = phoneError
                 )
             }
@@ -120,10 +154,13 @@ class RequestsViewModel(
                     bloodGroup = current.bloodGroup,
                     unitsNeeded = units,
                     hospitalName = current.hospitalName,
+                    address = current.address,
                     city = current.city,
+                    state = current.state,
                     contactPhone = current.contactPhone,
                     urgency = current.urgency,
-                    notes = current.notes
+                    notes = current.notes,
+                    targetOrganizationId = current.targetOrganizationId
                 )
             )
             result.fold(
@@ -145,13 +182,9 @@ class RequestsViewModel(
 
     fun cancelRequest(requestId: String) {
         scope.launch {
-            bloodRequestRepository.cancelRequest(requestId)
-        }
-    }
-
-    fun advanceRequestStatus(requestId: String) {
-        scope.launch {
-            bloodRequestRepository.advanceRequestStatus(requestId)
+            bloodRequestRepository.cancelRequest(requestId).onFailure { err ->
+                _errorMessage.value = err.message ?: "Unable to cancel request."
+            }
         }
     }
 }

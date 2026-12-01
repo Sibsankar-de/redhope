@@ -1,0 +1,102 @@
+package com.redhope.app.data.remote
+
+import com.redhope.app.data.local.TokenStore
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+
+class ApiException(
+    val statusCode: Int,
+    override val message: String
+) : Exception(message)
+
+class ApiClient(
+    private val baseUrl: String,
+    private val tokenStore: TokenStore,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val client: OkHttpClient = OkHttpClient.Builder()
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(20, TimeUnit.SECONDS)
+        .writeTimeout(20, TimeUnit.SECONDS)
+        .build()
+) {
+    val json = Json {
+        ignoreUnknownKeys = true
+        explicitNulls = false
+    }
+
+    private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
+
+    suspend fun get(path: String): String = execute("GET", path, null)
+
+    suspend fun post(path: String, bodyJson: String? = null): String =
+        execute("POST", path, bodyJson ?: "{}")
+
+    suspend fun patch(path: String, bodyJson: String? = null): String =
+        execute("PATCH", path, bodyJson ?: "{}")
+
+    suspend fun put(path: String, bodyJson: String): String =
+        execute("PUT", path, bodyJson)
+
+    private suspend fun execute(
+        method: String,
+        path: String,
+        bodyJson: String?
+    ): String = withContext(ioDispatcher) {
+        val url = "${baseUrl.trimEnd('/')}/${path.trimStart('/')}"
+        val builder = Request.Builder().url(url)
+
+        tokenStore.getToken()?.let { token ->
+            builder.addHeader("Authorization", "Bearer $token")
+        }
+
+        val requestBody = bodyJson?.toRequestBody(jsonMediaType)
+        when (method) {
+            "GET" -> builder.get()
+            "POST" -> builder.post(requestBody ?: "".toRequestBody(jsonMediaType))
+            "PATCH" -> builder.patch(requestBody ?: "".toRequestBody(jsonMediaType))
+            "PUT" -> builder.put(requestBody ?: "".toRequestBody(jsonMediaType))
+            else -> throw IllegalArgumentException("Unsupported HTTP method: $method")
+        }
+
+        try {
+            client.newCall(builder.build()).execute().use { response ->
+                val rawBody = response.body?.string().orEmpty()
+                if (!response.isSuccessful) {
+                    throw ApiException(
+                        statusCode = response.code,
+                        message = extractErrorMessage(rawBody, response.code)
+                    )
+                }
+                rawBody
+            }
+        } catch (ex: ApiException) {
+            throw ex
+        } catch (ex: IOException) {
+            throw IOException("Network error: unable to reach server.", ex)
+        }
+    }
+
+    private fun extractErrorMessage(rawBody: String, statusCode: Int): String {
+        if (rawBody.isBlank()) return "Request failed ($statusCode)."
+        return runCatching {
+            val obj = json.parseToJsonElement(rawBody) as? JsonObject ?: return "Request failed ($statusCode)."
+            when (val messageEl = obj["message"]) {
+                is JsonPrimitive -> messageEl.contentOrNull ?: "Request failed ($statusCode)."
+                is JsonArray -> messageEl.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.joinToString("; ")
+                else -> "Request failed ($statusCode)."
+            }
+        }.getOrDefault("Request failed ($statusCode).")
+    }
+}

@@ -8,143 +8,150 @@
 8        android:minSdkVersion="24"
 9        android:targetSdkVersion="36" />
 10
-11    <permission
-11-->[androidx.core:core:1.17.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/8ce4c2a40219eafd6d597bee99e9d6cf/transformed/core-1.17.0/AndroidManifest.xml:22:5-24:47
-12        android:name="com.redhope.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
-12-->[androidx.core:core:1.17.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/8ce4c2a40219eafd6d597bee99e9d6cf/transformed/core-1.17.0/AndroidManifest.xml:23:9-81
-13        android:protectionLevel="signature" />
-13-->[androidx.core:core:1.17.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/8ce4c2a40219eafd6d597bee99e9d6cf/transformed/core-1.17.0/AndroidManifest.xml:24:9-44
-14
-15    <uses-permission android:name="com.redhope.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" />
-15-->[androidx.core:core:1.17.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/8ce4c2a40219eafd6d597bee99e9d6cf/transformed/core-1.17.0/AndroidManifest.xml:26:5-97
-15-->[androidx.core:core:1.17.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/8ce4c2a40219eafd6d597bee99e9d6cf/transformed/core-1.17.0/AndroidManifest.xml:26:22-94
+11    <uses-permission android:name="android.permission.INTERNET" />
+11-->/home/sibsankar_de/projects/redhope/android_app/app/src/main/AndroidManifest.xml:4:5-67
+11-->/home/sibsankar_de/projects/redhope/android_app/app/src/main/AndroidManifest.xml:4:22-64
+12
+13    <permission
+13-->[androidx.core:core:1.17.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/051b07eead991221ea50ba0b108054d0/transformed/core-1.17.0/AndroidManifest.xml:22:5-24:47
+14        android:name="com.redhope.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+14-->[androidx.core:core:1.17.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/051b07eead991221ea50ba0b108054d0/transformed/core-1.17.0/AndroidManifest.xml:23:9-81
+15        android:protectionLevel="signature" />
+15-->[androidx.core:core:1.17.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/051b07eead991221ea50ba0b108054d0/transformed/core-1.17.0/AndroidManifest.xml:24:9-44
 16
-17    <application
-17-->/home/sibsankar_de/projects/redhope/android_app/app/src/main/AndroidManifest.xml:4:5-19:19
-18        android:allowBackup="true"
-18-->/home/sibsankar_de/projects/redhope/android_app/app/src/main/AndroidManifest.xml:5:9-35
-19        android:appComponentFactory="androidx.core.app.CoreComponentFactory"
-19-->[androidx.core:core:1.17.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/8ce4c2a40219eafd6d597bee99e9d6cf/transformed/core-1.17.0/AndroidManifest.xml:28:18-86
-20        android:debuggable="true"
-21        android:extractNativeLibs="false"
-22        android:label="@string/app_name"
-22-->/home/sibsankar_de/projects/redhope/android_app/app/src/main/AndroidManifest.xml:6:9-41
-23        android:supportsRtl="true"
-23-->/home/sibsankar_de/projects/redhope/android_app/app/src/main/AndroidManifest.xml:7:9-35
-24        android:theme="@style/Theme.RedHope" >
-24-->/home/sibsankar_de/projects/redhope/android_app/app/src/main/AndroidManifest.xml:8:9-45
-25        <activity
-25-->/home/sibsankar_de/projects/redhope/android_app/app/src/main/AndroidManifest.xml:9:9-18:20
-26            android:name="com.redhope.app.MainActivity"
-26-->/home/sibsankar_de/projects/redhope/android_app/app/src/main/AndroidManifest.xml:10:13-41
-27            android:exported="true"
-27-->/home/sibsankar_de/projects/redhope/android_app/app/src/main/AndroidManifest.xml:11:13-36
-28            android:theme="@style/Theme.RedHope" >
-28-->/home/sibsankar_de/projects/redhope/android_app/app/src/main/AndroidManifest.xml:12:13-49
-29            <intent-filter>
-29-->/home/sibsankar_de/projects/redhope/android_app/app/src/main/AndroidManifest.xml:13:13-17:29
-30                <action android:name="android.intent.action.MAIN" />
-30-->/home/sibsankar_de/projects/redhope/android_app/app/src/main/AndroidManifest.xml:14:17-69
-30-->/home/sibsankar_de/projects/redhope/android_app/app/src/main/AndroidManifest.xml:14:25-66
-31
-32                <category android:name="android.intent.category.LAUNCHER" />
-32-->/home/sibsankar_de/projects/redhope/android_app/app/src/main/AndroidManifest.xml:16:17-77
-32-->/home/sibsankar_de/projects/redhope/android_app/app/src/main/AndroidManifest.xml:16:27-74
-33            </intent-filter>
-34        </activity>
-35        <activity
-35-->[androidx.compose.ui:ui-tooling-android:1.10.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/de794d1a3c86fe9fc33fc3c570903e54/transformed/ui-tooling/AndroidManifest.xml:23:9-25:39
-36            android:name="androidx.compose.ui.tooling.PreviewActivity"
-36-->[androidx.compose.ui:ui-tooling-android:1.10.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/de794d1a3c86fe9fc33fc3c570903e54/transformed/ui-tooling/AndroidManifest.xml:24:13-71
-37            android:exported="true" />
-37-->[androidx.compose.ui:ui-tooling-android:1.10.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/de794d1a3c86fe9fc33fc3c570903e54/transformed/ui-tooling/AndroidManifest.xml:25:13-36
+17    <uses-permission android:name="com.redhope.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" />
+17-->[androidx.core:core:1.17.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/051b07eead991221ea50ba0b108054d0/transformed/core-1.17.0/AndroidManifest.xml:26:5-97
+17-->[androidx.core:core:1.17.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/051b07eead991221ea50ba0b108054d0/transformed/core-1.17.0/AndroidManifest.xml:26:22-94
+18
+19    <application
+19-->/home/sibsankar_de/projects/redhope/android_app/app/src/main/AndroidManifest.xml:6:5-22:19
+20        android:allowBackup="true"
+20-->/home/sibsankar_de/projects/redhope/android_app/app/src/main/AndroidManifest.xml:7:9-35
+21        android:appComponentFactory="androidx.core.app.CoreComponentFactory"
+21-->[androidx.core:core:1.17.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/051b07eead991221ea50ba0b108054d0/transformed/core-1.17.0/AndroidManifest.xml:28:18-86
+22        android:debuggable="true"
+23        android:extractNativeLibs="false"
+24        android:label="@string/app_name"
+24-->/home/sibsankar_de/projects/redhope/android_app/app/src/main/AndroidManifest.xml:8:9-41
+25        android:supportsRtl="true"
+25-->/home/sibsankar_de/projects/redhope/android_app/app/src/main/AndroidManifest.xml:9:9-35
+26        android:theme="@style/Theme.RedHope"
+26-->/home/sibsankar_de/projects/redhope/android_app/app/src/main/AndroidManifest.xml:11:9-45
+27        android:usesCleartextTraffic="true" >
+27-->/home/sibsankar_de/projects/redhope/android_app/app/src/main/AndroidManifest.xml:10:9-44
+28        <activity
+28-->/home/sibsankar_de/projects/redhope/android_app/app/src/main/AndroidManifest.xml:12:9-21:20
+29            android:name="com.redhope.app.MainActivity"
+29-->/home/sibsankar_de/projects/redhope/android_app/app/src/main/AndroidManifest.xml:13:13-41
+30            android:exported="true"
+30-->/home/sibsankar_de/projects/redhope/android_app/app/src/main/AndroidManifest.xml:14:13-36
+31            android:theme="@style/Theme.RedHope" >
+31-->/home/sibsankar_de/projects/redhope/android_app/app/src/main/AndroidManifest.xml:15:13-49
+32            <intent-filter>
+32-->/home/sibsankar_de/projects/redhope/android_app/app/src/main/AndroidManifest.xml:16:13-20:29
+33                <action android:name="android.intent.action.MAIN" />
+33-->/home/sibsankar_de/projects/redhope/android_app/app/src/main/AndroidManifest.xml:17:17-69
+33-->/home/sibsankar_de/projects/redhope/android_app/app/src/main/AndroidManifest.xml:17:25-66
+34
+35                <category android:name="android.intent.category.LAUNCHER" />
+35-->/home/sibsankar_de/projects/redhope/android_app/app/src/main/AndroidManifest.xml:19:17-77
+35-->/home/sibsankar_de/projects/redhope/android_app/app/src/main/AndroidManifest.xml:19:27-74
+36            </intent-filter>
+37        </activity>
 38        <activity
-38-->[androidx.compose.ui:ui-test-manifest:1.10.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/df650f2544dfbfdcaf2f0c65a0a99147/transformed/ui-test-manifest-1.10.0/AndroidManifest.xml:23:9-26:79
-39            android:name="androidx.activity.ComponentActivity"
-39-->[androidx.compose.ui:ui-test-manifest:1.10.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/df650f2544dfbfdcaf2f0c65a0a99147/transformed/ui-test-manifest-1.10.0/AndroidManifest.xml:24:13-63
-40            android:exported="true"
-40-->[androidx.compose.ui:ui-test-manifest:1.10.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/df650f2544dfbfdcaf2f0c65a0a99147/transformed/ui-test-manifest-1.10.0/AndroidManifest.xml:25:13-36
-41            android:theme="@android:style/Theme.Material.Light.NoActionBar" />
-41-->[androidx.compose.ui:ui-test-manifest:1.10.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/df650f2544dfbfdcaf2f0c65a0a99147/transformed/ui-test-manifest-1.10.0/AndroidManifest.xml:26:13-76
-42
-43        <uses-library
-43-->[androidx.window:window:1.5.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/e7d427c76be95215f4165af33e3f47c7/transformed/window-1.5.0/AndroidManifest.xml:23:9-25:40
-44            android:name="androidx.window.extensions"
-44-->[androidx.window:window:1.5.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/e7d427c76be95215f4165af33e3f47c7/transformed/window-1.5.0/AndroidManifest.xml:24:13-54
-45            android:required="false" />
-45-->[androidx.window:window:1.5.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/e7d427c76be95215f4165af33e3f47c7/transformed/window-1.5.0/AndroidManifest.xml:25:13-37
-46        <uses-library
-46-->[androidx.window:window:1.5.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/e7d427c76be95215f4165af33e3f47c7/transformed/window-1.5.0/AndroidManifest.xml:26:9-28:40
-47            android:name="androidx.window.sidecar"
-47-->[androidx.window:window:1.5.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/e7d427c76be95215f4165af33e3f47c7/transformed/window-1.5.0/AndroidManifest.xml:27:13-51
-48            android:required="false" />
-48-->[androidx.window:window:1.5.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/e7d427c76be95215f4165af33e3f47c7/transformed/window-1.5.0/AndroidManifest.xml:28:13-37
-49
-50        <provider
-50-->[androidx.emoji2:emoji2:1.4.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/2450f993ee649be1a200c2594d1f5aab/transformed/emoji2-1.4.0/AndroidManifest.xml:24:9-32:20
-51            android:name="androidx.startup.InitializationProvider"
-51-->[androidx.emoji2:emoji2:1.4.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/2450f993ee649be1a200c2594d1f5aab/transformed/emoji2-1.4.0/AndroidManifest.xml:25:13-67
-52            android:authorities="com.redhope.app.androidx-startup"
-52-->[androidx.emoji2:emoji2:1.4.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/2450f993ee649be1a200c2594d1f5aab/transformed/emoji2-1.4.0/AndroidManifest.xml:26:13-68
-53            android:exported="false" >
-53-->[androidx.emoji2:emoji2:1.4.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/2450f993ee649be1a200c2594d1f5aab/transformed/emoji2-1.4.0/AndroidManifest.xml:27:13-37
-54            <meta-data
-54-->[androidx.emoji2:emoji2:1.4.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/2450f993ee649be1a200c2594d1f5aab/transformed/emoji2-1.4.0/AndroidManifest.xml:29:13-31:52
-55                android:name="androidx.emoji2.text.EmojiCompatInitializer"
-55-->[androidx.emoji2:emoji2:1.4.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/2450f993ee649be1a200c2594d1f5aab/transformed/emoji2-1.4.0/AndroidManifest.xml:30:17-75
-56                android:value="androidx.startup" />
-56-->[androidx.emoji2:emoji2:1.4.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/2450f993ee649be1a200c2594d1f5aab/transformed/emoji2-1.4.0/AndroidManifest.xml:31:17-49
-57            <meta-data
-57-->[androidx.lifecycle:lifecycle-process:2.10.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/2a11e3aff53c8c1a5e2b14ac371e3ff2/transformed/lifecycle-process-2.10.0/AndroidManifest.xml:29:13-31:52
-58                android:name="androidx.lifecycle.ProcessLifecycleInitializer"
-58-->[androidx.lifecycle:lifecycle-process:2.10.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/2a11e3aff53c8c1a5e2b14ac371e3ff2/transformed/lifecycle-process-2.10.0/AndroidManifest.xml:30:17-78
-59                android:value="androidx.startup" />
-59-->[androidx.lifecycle:lifecycle-process:2.10.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/2a11e3aff53c8c1a5e2b14ac371e3ff2/transformed/lifecycle-process-2.10.0/AndroidManifest.xml:31:17-49
-60            <meta-data
-60-->[androidx.profileinstaller:profileinstaller:1.4.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/0a490b8e1bcf1fb7639e848480eaf3f6/transformed/profileinstaller-1.4.0/AndroidManifest.xml:29:13-31:52
-61                android:name="androidx.profileinstaller.ProfileInstallerInitializer"
-61-->[androidx.profileinstaller:profileinstaller:1.4.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/0a490b8e1bcf1fb7639e848480eaf3f6/transformed/profileinstaller-1.4.0/AndroidManifest.xml:30:17-85
-62                android:value="androidx.startup" />
-62-->[androidx.profileinstaller:profileinstaller:1.4.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/0a490b8e1bcf1fb7639e848480eaf3f6/transformed/profileinstaller-1.4.0/AndroidManifest.xml:31:17-49
-63        </provider>
-64
-65        <receiver
-65-->[androidx.profileinstaller:profileinstaller:1.4.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/0a490b8e1bcf1fb7639e848480eaf3f6/transformed/profileinstaller-1.4.0/AndroidManifest.xml:34:9-52:20
-66            android:name="androidx.profileinstaller.ProfileInstallReceiver"
-66-->[androidx.profileinstaller:profileinstaller:1.4.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/0a490b8e1bcf1fb7639e848480eaf3f6/transformed/profileinstaller-1.4.0/AndroidManifest.xml:35:13-76
-67            android:directBootAware="false"
-67-->[androidx.profileinstaller:profileinstaller:1.4.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/0a490b8e1bcf1fb7639e848480eaf3f6/transformed/profileinstaller-1.4.0/AndroidManifest.xml:36:13-44
-68            android:enabled="true"
-68-->[androidx.profileinstaller:profileinstaller:1.4.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/0a490b8e1bcf1fb7639e848480eaf3f6/transformed/profileinstaller-1.4.0/AndroidManifest.xml:37:13-35
-69            android:exported="true"
-69-->[androidx.profileinstaller:profileinstaller:1.4.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/0a490b8e1bcf1fb7639e848480eaf3f6/transformed/profileinstaller-1.4.0/AndroidManifest.xml:38:13-36
-70            android:permission="android.permission.DUMP" >
-70-->[androidx.profileinstaller:profileinstaller:1.4.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/0a490b8e1bcf1fb7639e848480eaf3f6/transformed/profileinstaller-1.4.0/AndroidManifest.xml:39:13-57
-71            <intent-filter>
-71-->[androidx.profileinstaller:profileinstaller:1.4.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/0a490b8e1bcf1fb7639e848480eaf3f6/transformed/profileinstaller-1.4.0/AndroidManifest.xml:40:13-42:29
-72                <action android:name="androidx.profileinstaller.action.INSTALL_PROFILE" />
-72-->[androidx.profileinstaller:profileinstaller:1.4.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/0a490b8e1bcf1fb7639e848480eaf3f6/transformed/profileinstaller-1.4.0/AndroidManifest.xml:41:17-91
-72-->[androidx.profileinstaller:profileinstaller:1.4.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/0a490b8e1bcf1fb7639e848480eaf3f6/transformed/profileinstaller-1.4.0/AndroidManifest.xml:41:25-88
-73            </intent-filter>
-74            <intent-filter>
-74-->[androidx.profileinstaller:profileinstaller:1.4.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/0a490b8e1bcf1fb7639e848480eaf3f6/transformed/profileinstaller-1.4.0/AndroidManifest.xml:43:13-45:29
-75                <action android:name="androidx.profileinstaller.action.SKIP_FILE" />
-75-->[androidx.profileinstaller:profileinstaller:1.4.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/0a490b8e1bcf1fb7639e848480eaf3f6/transformed/profileinstaller-1.4.0/AndroidManifest.xml:44:17-85
-75-->[androidx.profileinstaller:profileinstaller:1.4.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/0a490b8e1bcf1fb7639e848480eaf3f6/transformed/profileinstaller-1.4.0/AndroidManifest.xml:44:25-82
-76            </intent-filter>
-77            <intent-filter>
-77-->[androidx.profileinstaller:profileinstaller:1.4.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/0a490b8e1bcf1fb7639e848480eaf3f6/transformed/profileinstaller-1.4.0/AndroidManifest.xml:46:13-48:29
-78                <action android:name="androidx.profileinstaller.action.SAVE_PROFILE" />
-78-->[androidx.profileinstaller:profileinstaller:1.4.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/0a490b8e1bcf1fb7639e848480eaf3f6/transformed/profileinstaller-1.4.0/AndroidManifest.xml:47:17-88
-78-->[androidx.profileinstaller:profileinstaller:1.4.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/0a490b8e1bcf1fb7639e848480eaf3f6/transformed/profileinstaller-1.4.0/AndroidManifest.xml:47:25-85
-79            </intent-filter>
-80            <intent-filter>
-80-->[androidx.profileinstaller:profileinstaller:1.4.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/0a490b8e1bcf1fb7639e848480eaf3f6/transformed/profileinstaller-1.4.0/AndroidManifest.xml:49:13-51:29
-81                <action android:name="androidx.profileinstaller.action.BENCHMARK_OPERATION" />
-81-->[androidx.profileinstaller:profileinstaller:1.4.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/0a490b8e1bcf1fb7639e848480eaf3f6/transformed/profileinstaller-1.4.0/AndroidManifest.xml:50:17-95
-81-->[androidx.profileinstaller:profileinstaller:1.4.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/0a490b8e1bcf1fb7639e848480eaf3f6/transformed/profileinstaller-1.4.0/AndroidManifest.xml:50:25-92
-82            </intent-filter>
-83        </receiver>
-84    </application>
-85
-86</manifest>
+38-->[androidx.compose.ui:ui-tooling-android:1.10.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/73d4e5942a524e13f90d7d9af2033334/transformed/ui-tooling/AndroidManifest.xml:23:9-25:39
+39            android:name="androidx.compose.ui.tooling.PreviewActivity"
+39-->[androidx.compose.ui:ui-tooling-android:1.10.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/73d4e5942a524e13f90d7d9af2033334/transformed/ui-tooling/AndroidManifest.xml:24:13-71
+40            android:exported="true" />
+40-->[androidx.compose.ui:ui-tooling-android:1.10.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/73d4e5942a524e13f90d7d9af2033334/transformed/ui-tooling/AndroidManifest.xml:25:13-36
+41
+42        <uses-library
+42-->[androidx.window:window:1.5.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/0ba0ab30d8416a63866d292df13bc00c/transformed/window-1.5.0/AndroidManifest.xml:23:9-25:40
+43            android:name="androidx.window.extensions"
+43-->[androidx.window:window:1.5.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/0ba0ab30d8416a63866d292df13bc00c/transformed/window-1.5.0/AndroidManifest.xml:24:13-54
+44            android:required="false" />
+44-->[androidx.window:window:1.5.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/0ba0ab30d8416a63866d292df13bc00c/transformed/window-1.5.0/AndroidManifest.xml:25:13-37
+45        <uses-library
+45-->[androidx.window:window:1.5.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/0ba0ab30d8416a63866d292df13bc00c/transformed/window-1.5.0/AndroidManifest.xml:26:9-28:40
+46            android:name="androidx.window.sidecar"
+46-->[androidx.window:window:1.5.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/0ba0ab30d8416a63866d292df13bc00c/transformed/window-1.5.0/AndroidManifest.xml:27:13-51
+47            android:required="false" />
+47-->[androidx.window:window:1.5.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/0ba0ab30d8416a63866d292df13bc00c/transformed/window-1.5.0/AndroidManifest.xml:28:13-37
+48
+49        <provider
+49-->[androidx.emoji2:emoji2:1.4.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/1df5e195fe1c4cc550d0e88685940092/transformed/emoji2-1.4.0/AndroidManifest.xml:24:9-32:20
+50            android:name="androidx.startup.InitializationProvider"
+50-->[androidx.emoji2:emoji2:1.4.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/1df5e195fe1c4cc550d0e88685940092/transformed/emoji2-1.4.0/AndroidManifest.xml:25:13-67
+51            android:authorities="com.redhope.app.androidx-startup"
+51-->[androidx.emoji2:emoji2:1.4.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/1df5e195fe1c4cc550d0e88685940092/transformed/emoji2-1.4.0/AndroidManifest.xml:26:13-68
+52            android:exported="false" >
+52-->[androidx.emoji2:emoji2:1.4.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/1df5e195fe1c4cc550d0e88685940092/transformed/emoji2-1.4.0/AndroidManifest.xml:27:13-37
+53            <meta-data
+53-->[androidx.emoji2:emoji2:1.4.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/1df5e195fe1c4cc550d0e88685940092/transformed/emoji2-1.4.0/AndroidManifest.xml:29:13-31:52
+54                android:name="androidx.emoji2.text.EmojiCompatInitializer"
+54-->[androidx.emoji2:emoji2:1.4.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/1df5e195fe1c4cc550d0e88685940092/transformed/emoji2-1.4.0/AndroidManifest.xml:30:17-75
+55                android:value="androidx.startup" />
+55-->[androidx.emoji2:emoji2:1.4.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/1df5e195fe1c4cc550d0e88685940092/transformed/emoji2-1.4.0/AndroidManifest.xml:31:17-49
+56            <meta-data
+56-->[androidx.lifecycle:lifecycle-process:2.10.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/77dc62e4e8feb6d26ce09cb8efb7bd3e/transformed/lifecycle-process-2.10.0/AndroidManifest.xml:29:13-31:52
+57                android:name="androidx.lifecycle.ProcessLifecycleInitializer"
+57-->[androidx.lifecycle:lifecycle-process:2.10.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/77dc62e4e8feb6d26ce09cb8efb7bd3e/transformed/lifecycle-process-2.10.0/AndroidManifest.xml:30:17-78
+58                android:value="androidx.startup" />
+58-->[androidx.lifecycle:lifecycle-process:2.10.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/77dc62e4e8feb6d26ce09cb8efb7bd3e/transformed/lifecycle-process-2.10.0/AndroidManifest.xml:31:17-49
+59            <meta-data
+59-->[androidx.profileinstaller:profileinstaller:1.4.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/96258ba445aba17b8d8f63dafd2b2ea6/transformed/profileinstaller-1.4.0/AndroidManifest.xml:29:13-31:52
+60                android:name="androidx.profileinstaller.ProfileInstallerInitializer"
+60-->[androidx.profileinstaller:profileinstaller:1.4.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/96258ba445aba17b8d8f63dafd2b2ea6/transformed/profileinstaller-1.4.0/AndroidManifest.xml:30:17-85
+61                android:value="androidx.startup" />
+61-->[androidx.profileinstaller:profileinstaller:1.4.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/96258ba445aba17b8d8f63dafd2b2ea6/transformed/profileinstaller-1.4.0/AndroidManifest.xml:31:17-49
+62        </provider>
+63
+64        <activity
+64-->[androidx.compose.ui:ui-test-manifest:1.10.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/afb75cfab836b29036ce2725e0d9afbf/transformed/ui-test-manifest-1.10.0/AndroidManifest.xml:23:9-26:79
+65            android:name="androidx.activity.ComponentActivity"
+65-->[androidx.compose.ui:ui-test-manifest:1.10.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/afb75cfab836b29036ce2725e0d9afbf/transformed/ui-test-manifest-1.10.0/AndroidManifest.xml:24:13-63
+66            android:exported="true"
+66-->[androidx.compose.ui:ui-test-manifest:1.10.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/afb75cfab836b29036ce2725e0d9afbf/transformed/ui-test-manifest-1.10.0/AndroidManifest.xml:25:13-36
+67            android:theme="@android:style/Theme.Material.Light.NoActionBar" />
+67-->[androidx.compose.ui:ui-test-manifest:1.10.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/afb75cfab836b29036ce2725e0d9afbf/transformed/ui-test-manifest-1.10.0/AndroidManifest.xml:26:13-76
+68
+69        <receiver
+69-->[androidx.profileinstaller:profileinstaller:1.4.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/96258ba445aba17b8d8f63dafd2b2ea6/transformed/profileinstaller-1.4.0/AndroidManifest.xml:34:9-52:20
+70            android:name="androidx.profileinstaller.ProfileInstallReceiver"
+70-->[androidx.profileinstaller:profileinstaller:1.4.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/96258ba445aba17b8d8f63dafd2b2ea6/transformed/profileinstaller-1.4.0/AndroidManifest.xml:35:13-76
+71            android:directBootAware="false"
+71-->[androidx.profileinstaller:profileinstaller:1.4.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/96258ba445aba17b8d8f63dafd2b2ea6/transformed/profileinstaller-1.4.0/AndroidManifest.xml:36:13-44
+72            android:enabled="true"
+72-->[androidx.profileinstaller:profileinstaller:1.4.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/96258ba445aba17b8d8f63dafd2b2ea6/transformed/profileinstaller-1.4.0/AndroidManifest.xml:37:13-35
+73            android:exported="true"
+73-->[androidx.profileinstaller:profileinstaller:1.4.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/96258ba445aba17b8d8f63dafd2b2ea6/transformed/profileinstaller-1.4.0/AndroidManifest.xml:38:13-36
+74            android:permission="android.permission.DUMP" >
+74-->[androidx.profileinstaller:profileinstaller:1.4.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/96258ba445aba17b8d8f63dafd2b2ea6/transformed/profileinstaller-1.4.0/AndroidManifest.xml:39:13-57
+75            <intent-filter>
+75-->[androidx.profileinstaller:profileinstaller:1.4.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/96258ba445aba17b8d8f63dafd2b2ea6/transformed/profileinstaller-1.4.0/AndroidManifest.xml:40:13-42:29
+76                <action android:name="androidx.profileinstaller.action.INSTALL_PROFILE" />
+76-->[androidx.profileinstaller:profileinstaller:1.4.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/96258ba445aba17b8d8f63dafd2b2ea6/transformed/profileinstaller-1.4.0/AndroidManifest.xml:41:17-91
+76-->[androidx.profileinstaller:profileinstaller:1.4.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/96258ba445aba17b8d8f63dafd2b2ea6/transformed/profileinstaller-1.4.0/AndroidManifest.xml:41:25-88
+77            </intent-filter>
+78            <intent-filter>
+78-->[androidx.profileinstaller:profileinstaller:1.4.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/96258ba445aba17b8d8f63dafd2b2ea6/transformed/profileinstaller-1.4.0/AndroidManifest.xml:43:13-45:29
+79                <action android:name="androidx.profileinstaller.action.SKIP_FILE" />
+79-->[androidx.profileinstaller:profileinstaller:1.4.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/96258ba445aba17b8d8f63dafd2b2ea6/transformed/profileinstaller-1.4.0/AndroidManifest.xml:44:17-85
+79-->[androidx.profileinstaller:profileinstaller:1.4.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/96258ba445aba17b8d8f63dafd2b2ea6/transformed/profileinstaller-1.4.0/AndroidManifest.xml:44:25-82
+80            </intent-filter>
+81            <intent-filter>
+81-->[androidx.profileinstaller:profileinstaller:1.4.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/96258ba445aba17b8d8f63dafd2b2ea6/transformed/profileinstaller-1.4.0/AndroidManifest.xml:46:13-48:29
+82                <action android:name="androidx.profileinstaller.action.SAVE_PROFILE" />
+82-->[androidx.profileinstaller:profileinstaller:1.4.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/96258ba445aba17b8d8f63dafd2b2ea6/transformed/profileinstaller-1.4.0/AndroidManifest.xml:47:17-88
+82-->[androidx.profileinstaller:profileinstaller:1.4.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/96258ba445aba17b8d8f63dafd2b2ea6/transformed/profileinstaller-1.4.0/AndroidManifest.xml:47:25-85
+83            </intent-filter>
+84            <intent-filter>
+84-->[androidx.profileinstaller:profileinstaller:1.4.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/96258ba445aba17b8d8f63dafd2b2ea6/transformed/profileinstaller-1.4.0/AndroidManifest.xml:49:13-51:29
+85                <action android:name="androidx.profileinstaller.action.BENCHMARK_OPERATION" />
+85-->[androidx.profileinstaller:profileinstaller:1.4.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/96258ba445aba17b8d8f63dafd2b2ea6/transformed/profileinstaller-1.4.0/AndroidManifest.xml:50:17-95
+85-->[androidx.profileinstaller:profileinstaller:1.4.0] /home/sibsankar_de/.gradle/caches/9.2.0/transforms/96258ba445aba17b8d8f63dafd2b2ea6/transformed/profileinstaller-1.4.0/AndroidManifest.xml:50:25-92
+86            </intent-filter>
+87        </receiver>
+88    </application>
+89
+90</manifest>

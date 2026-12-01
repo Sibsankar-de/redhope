@@ -18,7 +18,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import com.redhope.app.ui.components.RedHopeCard
 import com.redhope.app.ui.components.RedHopeErrorBanner
-import com.redhope.app.ui.components.RedHopeOutlinedButton
 import com.redhope.app.ui.components.RedHopePrimaryButton
 import com.redhope.app.ui.components.RedHopeScreenHeader
 import com.redhope.app.ui.components.RedHopeTextButton
@@ -31,7 +30,6 @@ fun LoginScreen(
     onEmailChange: (String) -> Unit,
     onPasswordChange: (String) -> Unit,
     onSubmit: () -> Unit,
-    onUseDemoAccount: () -> Unit,
     onNavigateToRegister: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -88,14 +86,6 @@ fun LoginScreen(
             RedHopePrimaryButton(
                 text = if (state.isSubmitting) "Signing in..." else "Sign In",
                 onClick = onSubmit,
-                enabled = !state.isSubmitting,
-                modifier = Modifier.fillMaxWidth()
-            )
-            Spacer(modifier = Modifier.height(RedHopeSpacing.sm))
-
-            RedHopeOutlinedButton(
-                text = "Fill Demo Credentials",
-                onClick = onUseDemoAccount,
                 enabled = !state.isSubmitting,
                 modifier = Modifier.fillMaxWidth()
             )

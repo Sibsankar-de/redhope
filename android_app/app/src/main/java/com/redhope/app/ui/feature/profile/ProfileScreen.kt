@@ -36,6 +36,8 @@ fun ProfileScreen(
     onFullNameChange: (String) -> Unit,
     onPhoneChange: (String) -> Unit,
     onCityChange: (String) -> Unit,
+    onStateChange: (String) -> Unit,
+    onAddressChange: (String) -> Unit,
     onBloodGroupChange: (BloodGroup?) -> Unit,
     onAvailableToggle: (Boolean) -> Unit,
     onLastDonationDateChange: (String) -> Unit,
@@ -107,24 +109,18 @@ fun ProfileScreen(
                 )
                 Spacer(modifier = Modifier.height(RedHopeSpacing.md))
 
-                Text(
-                    text = "Blood Group",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface
+                RedHopeTextField(
+                    value = state.state,
+                    onValueChange = onStateChange,
+                    label = "State"
                 )
-                Spacer(modifier = Modifier.height(RedHopeSpacing.sm))
-                BloodGroupSelector(
-                    selectedBloodGroup = state.bloodGroup,
-                    onSelect = onBloodGroupChange
+                Spacer(modifier = Modifier.height(RedHopeSpacing.md))
+
+                RedHopeTextField(
+                    value = state.address,
+                    onValueChange = onAddressChange,
+                    label = "Address"
                 )
-                if (state.donorBloodGroupError != null) {
-                    Spacer(modifier = Modifier.height(RedHopeSpacing.xs))
-                    Text(
-                        text = state.donorBloodGroupError,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error
-                    )
-                }
 
                 Spacer(modifier = Modifier.height(RedHopeSpacing.lg))
                 RedHopePrimaryButton(
@@ -160,6 +156,26 @@ fun ProfileScreen(
                     RedHopeStatusBadge(
                         text = if (state.isDonorRegistered) "Active" else "Not Registered",
                         tone = if (state.isDonorRegistered) BadgeTone.SUCCESS else BadgeTone.NEUTRAL
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(RedHopeSpacing.md))
+                Text(
+                    text = "Donor Blood Group",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Spacer(modifier = Modifier.height(RedHopeSpacing.sm))
+                BloodGroupSelector(
+                    selectedBloodGroup = state.bloodGroup,
+                    onSelect = onBloodGroupChange
+                )
+                if (state.donorBloodGroupError != null) {
+                    Spacer(modifier = Modifier.height(RedHopeSpacing.xs))
+                    Text(
+                        text = state.donorBloodGroupError,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
                     )
                 }
 

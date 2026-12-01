@@ -7,9 +7,9 @@ import kotlinx.coroutines.flow.StateFlow
 interface BloodRequestRepository {
     val requests: StateFlow<List<BloodRequest>>
 
+    suspend fun refreshRequests(): Result<Unit>
+
     suspend fun createRequest(input: CreateBloodRequestInput): Result<BloodRequest>
 
     suspend fun cancelRequest(requestId: String): Result<BloodRequest>
-
-    suspend fun advanceRequestStatus(requestId: String): Result<BloodRequest>
 }
