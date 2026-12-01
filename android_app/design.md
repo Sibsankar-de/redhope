@@ -23,10 +23,12 @@ This document is the single source of truth for visual design, UI patterns, and 
   - `app/src/main/java/com/redhope/app/ui/theme/Color.kt`
   - `app/src/main/java/com/redhope/app/ui/theme/Theme.kt`
   - `app/src/main/java/com/redhope/app/ui/theme/Type.kt`
+  - `app/src/main/java/com/redhope/app/ui/theme/Tokens.kt`
 - **Current Baseline Tokens:**
-  - `Color.kt`: `RedPrimary`, `RedSecondary`, `RedTertiary`, `RedPrimaryLight`, `RedSecondaryLight`, `RedTertiaryLight`.
-  - `Theme.kt`: `RedHopeTheme` (`DarkColorScheme`, `LightColorScheme`, optional Android 12+ `dynamicColor`).
-  - `Type.kt`: `Typography` (Material 3 type scale).
+  - `Color.kt`: `RedPrimary`, `RedSecondary`, `RedTertiary`, `RedPrimaryLight`, `RedSecondaryLight`, `RedTertiaryLight`, Swiss neutral surface/border tokens (`SwissWhite`, `SwissOffWhite`, `SwissCharcoal`, `SwissBorderLight`, dark counterparts), and semantic status tokens (`StatusSuccess*`, `StatusWarning*`, `StatusInfo*`).
+  - `Theme.kt`: `RedHopeTheme` (`DarkColorScheme`, `LightColorScheme`, `LocalRedHopeStatusColors`, `dynamicColor = false` by default to preserve the Swiss Red/White/Charcoal palette).
+  - `Type.kt`: `Typography` (Material 3 SansSerif type scale).
+  - `Tokens.kt`: `RedHopeSpacing` (`xs = 4.dp`, `sm = 8.dp`, `md = 16.dp`, `lg = 24.dp`, `xl = 32.dp`), `RedHopeStroke` (`hairline = 1.dp`, `emphasis = 1.5.dp`), and `RedHopeShapes`.
 - **Rules:**
   - Always consume colors via `MaterialTheme.colorScheme.*` and text styles via `MaterialTheme.typography.*`.
   - Never hardcode `Color(0x...)` values or raw `TextStyle` definitions inside feature screens or reusable components; add new semantic tokens to `ui/theme/` instead.
@@ -36,7 +38,13 @@ This document is the single source of truth for visual design, UI patterns, and 
 
 ## 3. Component Architecture (Jetpack Compose & Material 3)
 
-- **Reusable Primitives:** Place shared, domain-agnostic UI primitives (buttons, flat cards, inputs, dividers, headers, status badges) in a dedicated UI components package and wrap Material 3 components to enforce the flat Swiss styling consistently.
+- **Reusable Primitives (`com.redhope.app.ui.components`):**
+  - `RedHopeCard`: Flat `0.dp` elevation surface with `1.dp` hairline border.
+  - `RedHopePrimaryButton`, `RedHopeOutlinedButton`, `RedHopeTextButton`: Flat Material 3 button wrappers.
+  - `RedHopeTextField`: Outlined input with inline error text.
+  - `RedHopeStatusBadge`, `RedHopeSelectableChip`, `BloodGroupSelector`: Semantic status badges and blood group filter/selection chips.
+  - `RedHopeScreenHeader`, `RedHopeSectionHeader`, `RedHopeDivider`: Swiss typographic headers and `1.dp` dividers.
+  - `RedHopeEmptyState`, `RedHopeErrorBanner`: Consistent empty and error states.
 - **Stateless Composables:**
   - Reusable components and screen layouts must accept immutable state and lambda callbacks (`onClick`, `onValueChange`, etc.) plus a `modifier: Modifier = Modifier` parameter.
   - Keep side effects and state ownership in `ViewModel`s, not inside leaf composables.

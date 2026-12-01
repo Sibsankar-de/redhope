@@ -1,0 +1,303 @@
+package com.redhope.app.ui.navigation
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Bloodtype
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.dp
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import com.redhope.app.di.AppContainer
+import com.redhope.app.ui.components.RedHopeDivider
+import com.redhope.app.ui.feature.auth.AuthViewModel
+import com.redhope.app.ui.feature.auth.LoginScreen
+import com.redhope.app.ui.feature.auth.RegisterScreen
+import com.redhope.app.ui.feature.notifications.NotificationsScreen
+import com.redhope.app.ui.feature.notifications.NotificationsViewModel
+import com.redhope.app.ui.feature.profile.ProfileScreen
+import com.redhope.app.ui.feature.profile.ProfileViewModel
+import com.redhope.app.ui.feature.requests.CreateRequestScreen
+import com.redhope.app.ui.feature.requests.RequestsScreen
+import com.redhope.app.ui.feature.requests.RequestsViewModel
+import com.redhope.app.ui.feature.search.OrganizationDetailScreen
+import com.redhope.app.ui.feature.search.SearchScreen
+import com.redhope.app.ui.feature.search.SearchViewModel
+
+private object Routes {
+    const val LOGIN = "login"
+    const val REGISTER = "register"
+    const val SEARCH = "search"
+    const val ORGANIZATION_DETAIL = "organization_detail"
+    const val REQUESTS = "requests"
+    const val CREATE_REQUEST = "create_request"
+    const val NOTIFICATIONS = "notifications"
+    const val PROFILE = "profile"
+}
+
+private enum class TopLevelTab(
+    val route: String,
+    val label: String,
+    val icon: ImageVector
+) {
+    SEARCH(Routes.SEARCH, "Search", Icons.Outlined.Search),
+    REQUESTS(Routes.REQUESTS, "Requests", Icons.Outlined.Bloodtype),
+    ALERTS(Routes.NOTIFICATIONS, "Alerts", Icons.Outlined.Notifications),
+    PROFILE(Routes.PROFILE, "Profile", Icons.Outlined.Person)
+}
+
+@Composable
+fun RedHopeApp(
+    container: AppContainer,
+    modifier: Modifier = Modifier
+) {
+    val authViewModel = remember(container) { AuthViewModel(container.authRepository) }
+    val currentUser by authViewModel.currentUser.collectAsState()
+
+    if (currentUser == null) {
+        val navController = rememberNavController()
+        val loginState by authViewModel.loginState.collectAsState()
+        val registerState by authViewModel.registerState.collectAsState()
+
+        Scaffold(
+            modifier = modifier.fillMaxSize(),
+            containerColor = MaterialTheme.colorScheme.background
+        ) { innerPadding ->
+            NavHost(
+                navController = navController,
+                startDestination = Routes.LOGIN,
+                modifier = Modifier.padding(innerPadding)
+            ) {
+                composable(Routes.LOGIN) {
+                    LoginScreen(
+                        state = loginState,
+                        onEmailChange = authViewModel::onLoginEmailChange,
+                        onPasswordChange = authViewModel::onLoginPasswordChange,
+                        onSubmit = authViewModel::submitLogin,
+                        onUseDemoAccount = authViewModel::fillDemoCredentials,
+                        onNavigateToRegister = { navController.navigate(Routes.REGISTER) }
+                    )
+                }
+                composable(Routes.REGISTER) {
+                    RegisterScreen(
+                        state = registerState,
+                        onNameChange = authViewModel::onRegisterNameChange,
+                        onEmailChange = authViewModel::onRegisterEmailChange,
+                        onPhoneChange = authViewModel::onRegisterPhoneChange,
+                        onCityChange = authViewModel::onRegisterCityChange,
+                        onBloodGroupChange = authViewModel::onRegisterBloodGroupChange,
+                        onPasswordChange = authViewModel::onRegisterPasswordChange,
+                        onSubmit = authViewModel::submitRegister,
+                        onNavigateToLogin = { navController.popBackStack() }
+                    )
+                }
+            }
+        }
+    } else {
+        AuthenticatedShell(
+            container = container,
+            onLogout = authViewModel::logout,
+            modifier = modifier
+        )
+    }
+}
+
+@Composable
+private fun AuthenticatedShell(
+    container: AppContainer,
+    onLogout: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val navController = rememberNavController()
+    val searchViewModel = remember(container) { SearchViewModel(container.organizationRepository) }
+    val requestsViewModel = remember(container) { RequestsViewModel(container.bloodRequestRepository) }
+    val notificationsViewModel = remember(container) { NotificationsViewModel(container.notificationRepository) }
+    val profileViewModel = remember(container) { ProfileViewModel(container.profileRepository) }
+
+    val searchState by searchViewModel.uiState.collectAsState()
+    val requests by requestsViewModel.requests.collectAsState()
+    val requestFormState by requestsViewModel.formState.collectAsState()
+    val notifications by notificationsViewModel.notifications.collectAsState()
+    val profileState by profileViewModel.uiState.collectAsState()
+
+    val unreadCount = notifications.count { !it.isRead }
+    val navBackStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = navBackStackEntry?.destination?.route
+    val showBottomBar = currentRoute in TopLevelTab.entries.map { it.route }
+
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        containerColor = MaterialTheme.colorScheme.background,
+        bottomBar = {
+            if (showBottomBar) {
+                Column {
+                    RedHopeDivider()
+                    NavigationBar(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        tonalElevation = 0.dp
+                    ) {
+                        TopLevelTab.entries.forEach { tab ->
+                            val selected = currentRoute == tab.route
+                            NavigationBarItem(
+                                selected = selected,
+                                onClick = {
+                                    navController.navigate(tab.route) {
+                                        popUpTo(navController.graph.findStartDestination().id) {
+                                            saveState = true
+                                        }
+                                        launchSingleTop = true
+                                        restoreState = true
+                                    }
+                                },
+                                icon = {
+                                    if (tab == TopLevelTab.ALERTS && unreadCount > 0) {
+                                        BadgedBox(
+                                            badge = {
+                                                Badge {
+                                                    Text(text = unreadCount.toString())
+                                                }
+                                            }
+                                        ) {
+                                            Icon(imageVector = tab.icon, contentDescription = tab.label)
+                                        }
+                                    } else {
+                                        Icon(imageVector = tab.icon, contentDescription = tab.label)
+                                    }
+                                },
+                                label = {
+                                    Text(
+                                        text = tab.label,
+                                        style = MaterialTheme.typography.labelSmall
+                                    )
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    ) { innerPadding ->
+        NavHost(
+            navController = navController,
+            startDestination = Routes.SEARCH,
+            modifier = Modifier.padding(innerPadding)
+        ) {
+            composable(Routes.SEARCH) {
+                SearchScreen(
+                    state = searchState,
+                    onBloodGroupSelected = searchViewModel::onBloodGroupSelected,
+                    onLocationQueryChange = searchViewModel::onLocationQueryChange,
+                    onClearFilters = searchViewModel::clearFilters,
+                    onOrganizationClick = { orgId ->
+                        searchViewModel.openOrganization(orgId)
+                        navController.navigate(Routes.ORGANIZATION_DETAIL)
+                    }
+                )
+            }
+
+            composable(Routes.ORGANIZATION_DETAIL) {
+                val org = searchState.selectedOrganization
+                if (org != null) {
+                    OrganizationDetailScreen(
+                        organization = org,
+                        onBack = {
+                            searchViewModel.closeOrganization()
+                            navController.popBackStack()
+                        },
+                        onRequestBloodClick = { selectedOrg ->
+                            requestsViewModel.prefillFromOrganization(selectedOrg)
+                            navController.navigate(Routes.CREATE_REQUEST)
+                        }
+                    )
+                }
+            }
+
+            composable(Routes.REQUESTS) {
+                RequestsScreen(
+                    requests = requests,
+                    onCreateNewClick = { navController.navigate(Routes.CREATE_REQUEST) },
+                    onAdvanceStatusClick = requestsViewModel::advanceRequestStatus,
+                    onCancelRequestClick = requestsViewModel::cancelRequest
+                )
+            }
+
+            composable(Routes.CREATE_REQUEST) {
+                CreateRequestScreen(
+                    state = requestFormState,
+                    onPatientNameChange = requestsViewModel::onPatientNameChange,
+                    onBloodGroupChange = requestsViewModel::onBloodGroupChange,
+                    onUnitsChange = requestsViewModel::onUnitsChange,
+                    onHospitalNameChange = requestsViewModel::onHospitalNameChange,
+                    onCityChange = requestsViewModel::onCityChange,
+                    onContactPhoneChange = requestsViewModel::onContactPhoneChange,
+                    onUrgencyChange = requestsViewModel::onUrgencyChange,
+                    onNotesChange = requestsViewModel::onNotesChange,
+                    onSubmit = {
+                        requestsViewModel.submitRequest {
+                            navController.navigate(Routes.REQUESTS) {
+                                popUpTo(Routes.CREATE_REQUEST) { inclusive = true }
+                                launchSingleTop = true
+                            }
+                        }
+                    },
+                    onBack = { navController.popBackStack() }
+                )
+            }
+
+            composable(Routes.NOTIFICATIONS) {
+                NotificationsScreen(
+                    notifications = notifications,
+                    onNotificationClick = { notification ->
+                        notificationsViewModel.markAsRead(notification.id)
+                        if (notification.relatedRequestId != null) {
+                            navController.navigate(Routes.REQUESTS) {
+                                popUpTo(navController.graph.findStartDestination().id) {
+                                    saveState = true
+                                }
+                                launchSingleTop = true
+                                restoreState = true
+                            }
+                        }
+                    },
+                    onMarkAllRead = notificationsViewModel::markAllAsRead
+                )
+            }
+
+            composable(Routes.PROFILE) {
+                ProfileScreen(
+                    state = profileState,
+                    onFullNameChange = profileViewModel::onFullNameChange,
+                    onPhoneChange = profileViewModel::onPhoneChange,
+                    onCityChange = profileViewModel::onCityChange,
+                    onBloodGroupChange = profileViewModel::onBloodGroupChange,
+                    onAvailableToggle = profileViewModel::onAvailableToggle,
+                    onLastDonationDateChange = profileViewModel::onLastDonationDateChange,
+                    onMedicalNotesChange = profileViewModel::onMedicalNotesChange,
+                    onSaveProfile = profileViewModel::saveProfile,
+                    onSaveDonorInfo = profileViewModel::saveDonorRegistration,
+                    onLogout = onLogout
+                )
+            }
+        }
+    }
+}

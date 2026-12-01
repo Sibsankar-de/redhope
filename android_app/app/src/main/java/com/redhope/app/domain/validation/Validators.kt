@@ -1,0 +1,43 @@
+package com.redhope.app.domain.validation
+
+object Validators {
+    private val emailRegex = Regex("^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$")
+    private val phoneRegex = Regex("^[+]?[0-9\\s-]{7,15}$")
+
+    fun validateRequired(value: String, fieldName: String): String? =
+        if (value.isBlank()) "$fieldName is required." else null
+
+    fun validateEmail(email: String): String? {
+        val trimmed = email.trim()
+        return when {
+            trimmed.isEmpty() -> "Email is required."
+            !emailRegex.matches(trimmed) -> "Enter a valid email address."
+            else -> null
+        }
+    }
+
+    fun validatePassword(password: String): String? =
+        when {
+            password.isEmpty() -> "Password is required."
+            password.length < 6 -> "Password must be at least 6 characters."
+            else -> null
+        }
+
+    fun validatePhone(phone: String): String? {
+        val trimmed = phone.trim()
+        return when {
+            trimmed.isEmpty() -> "Phone number is required."
+            !phoneRegex.matches(trimmed) -> "Enter a valid phone number."
+            else -> null
+        }
+    }
+
+    fun validateUnits(unitsText: String): String? {
+        val parsed = unitsText.trim().toIntOrNull()
+        return when {
+            parsed == null -> "Enter a valid number of units."
+            parsed < 1 || parsed > 20 -> "Units must be between 1 and 20."
+            else -> null
+        }
+    }
+}
