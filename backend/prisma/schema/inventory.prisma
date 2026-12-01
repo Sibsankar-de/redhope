@@ -1,0 +1,40 @@
+enum AvailabilityStatus {
+  AVAILABLE
+  LOW
+  CRITICAL
+  OUT_OF_STOCK
+}
+
+model BloodInventory {
+  id             String             @id @default(cuid())
+  organizationId String
+  bloodGroup     BloodGroup
+  unitsAvailable Int                @default(0)
+  status         AvailabilityStatus @default(OUT_OF_STOCK)
+  notes          String?
+  updatedAt      DateTime           @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, bloodGroup])
+  @@index([bloodGroup, status])
+}
+
+model InventoryHistory {
+  id             String             @id @default(cuid())
+  organizationId String
+  bloodGroup     BloodGroup
+  previousUnits  Int
+  newUnits       Int
+  changeDelta    Int
+  previousStatus AvailabilityStatus
+  newStatus      AvailabilityStatus
+  reason         String?
+  updatedById    String
+  createdAt      DateTime           @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  updatedBy    User         @relation(fields: [updatedById], references: [id], onDelete: Restrict)
+
+  @@index([organizationId, createdAt])
+}

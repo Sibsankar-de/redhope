@@ -47,15 +47,24 @@ redhope/
 
 ### 3.1 `backend/` (NestJS API)
 
-- **Runtime & Tooling:** Node.js ESM (`"type": "module"`), NestJS v12 (`@nestjs/platform-express`), TypeScript 6, Prisma ORM 7 (`@prisma/client`, `@prisma/adapter-pg`), PostgreSQL 17, `@nestjs/config`, Vitest (unit & e2e), `oxlint` (`--type-aware`), Prettier.
-- **Current Baseline:**
-  - `src/main.ts` — Application bootstrap (enables shutdown hooks, listens on `PORT`, default `3000`).
-  - `src/app.module.ts` — Root NestJS module (`ConfigModule.forRoot({ isGlobal: true })`, `PrismaModule`).
+- **Runtime & Tooling:** Node.js ESM (`"type": "module"`), NestJS v12 (`@nestjs/platform-express`), TypeScript 6, Prisma ORM 7 (`@prisma/client`, `@prisma/adapter-pg`), PostgreSQL 17, Zod (`StandardSchemaValidationPipe`), Vitest (unit & e2e), `oxlint` (`--type-aware`), Prettier.
+- **Core Infrastructure & Cross-Cutting:**
+  - `src/main.ts` — Application bootstrap (CORS enabled, shutdown hooks, global `StandardSchemaValidationPipe`, listens on `PORT`, default `3000`).
+  - `src/config/settings.ts` — Typed environment configuration (`DATABASE_URL`, `PORT`, `JWT_SECRET`, `JWT_EXPIRES_IN_SECONDS`).
+  - `src/app.module.ts` — Root NestJS module registering `PrismaModule`, Phase 1 feature modules, and global `JwtAuthGuard` + `RolesGuard` via `APP_GUARD`.
   - `src/prisma/prisma.module.ts`, `src/prisma/prisma.service.ts` — Global database module wrapping `PrismaClient` with `PrismaPg` and NestJS `OnModuleInit`/`OnModuleDestroy` lifecycle hooks.
-  - `prisma/schema.prisma`, `prisma7.config.ts` — Prisma ORM 7 PostgreSQL schema and CLI config generating the client to `src/generated/prisma/`.
+  - `src/common/` — Shared auth guards/decorators (`@Public()`, `@Roles()`, `@CurrentUser()`, `JwtAuthGuard`, `RolesGuard`), Node `crypto`-based `scrypt` password hashing and HMAC-SHA256 JWT utilities, Haversine distance calculation, and shared Zod schemas (`bloodGroupSchema`, `paginationQuerySchema`, `locationSearchQuerySchema`).
+  - `prisma/schema/`, `prisma7.config.ts` — Multi-file Prisma ORM 7 PostgreSQL schema (`schema.prisma`, `user.prisma`, `organization.prisma`, `inventory.prisma`, `donor.prisma`, `request.prisma`, `notification.prisma`) generating the client to `src/generated/prisma/`.
   - `docker-compose.yml` — Local PostgreSQL 17 service (`postgres:17-alpine`) for development.
-  - `src/app.controller.ts`, `src/app.service.ts` — Baseline sample controller/service.
-  - `test/app.e2e-spec.ts` — E2E test setup using Vitest + Supertest.
+- **Phase 1 Feature Modules (`src/modules/`, versioned under `/api/v1`):**
+  - `auth/` — User registration & login, organization onboarding (creates `ORGANIZATION` user, `PENDING` organization, and 8 initialized blood inventory rows), and `/auth/me`.
+  - `users/` — Authenticated user profile retrieval and updates.
+  - `organizations/` — Organization profile management, activity/inventory dashboard, and public verified organization discovery (with optional Haversine radius filtering).
+  - `inventory/` — Blood group availability management with transactional `InventoryHistory` audit logging, plus public `/api/v1/blood/search` by blood group and location.
+  - `donors/` — Self-service donor registration/profile management and organization/admin donor management.
+  - `requests/` — Emergency blood request creation, requester tracking/cancellation, organization request listing, and verified organization responses with requester notifications.
+  - `notifications/` — In-app notification listing and read-state management.
+  - `admin/` — Admin user status management and organization verification/approval workflow.
 - **LLD Conventions:**
   - Organize each domain capability as a NestJS feature module (`src/modules/<feature>/` or `src/<feature>/`) with clear separation between:
     - `*.controller.ts` (HTTP routing, schema validation, response mapping)
@@ -67,26 +76,42 @@ redhope/
 
 ### 3.2 `web_client/` (Next.js Web App)
 
-- **Runtime & Tooling:** Next.js 16 (App Router), React 19 (with `babel-plugin-react-compiler`), TypeScript 5, Tailwind CSS v4 (`@tailwindcss/turbopack`), ESLint 9 (`eslint-config-next`).
-- **Current Baseline:**
-  - `src/app/layout.tsx` — Root layout.
-  - `src/app/page.tsx` — Root page.
-  - `src/app/globals.css` — Global Tailwind styles.
+- **Runtime & Tooling:** Next.js 16 (App Router), React 19 (with `babel-plugin-react-compiler`), TypeScript 5, Tailwind CSS v4 (`@tailwindcss/turbopack`), ESLint 9 (`eslint-config-next`), `lucide-react`, `class-variance-authority`, `clsx`, `tailwind-merge`.
+- **Phase 1 Architecture:**
+  - `src/app/` — App Router pages and layouts:
+    - `/` (`page.tsx`) — Organization dashboard & activity overview.
+    - `/inventory` — Blood inventory, availability thresholds, and stock update history.
+    - `/requests` — Incoming blood request management and organization response desk.
+    - `/donors` — Donor directory, registration, and eligibility status management.
+    - `/profile` — Organization profile management and verification submission.
+    - `/onboarding` — New organization registration flow.
+    - `/admin` — Platform administration for user access and organization verification/approval.
+  - `src/domain/` — Pure domain models (`types.ts`) and repository contracts (`repositories.ts`).
+  - `src/lib/api/` & `src/lib/data/` — Typed HTTP client (`client.ts`) and local-first repository implementations (`local-repositories.ts`, `seed.ts`) behind `src/domain/repositories.ts`.
+  - `src/components/ui/` — Domain-agnostic Swiss/flat UI primitives (`button`, `badge`, `card`, `input`, `table`).
+  - `src/components/layout/` & `src/components/status-badge.tsx` — App shell navigation and status badge mappings.
+  - `src/features/` — Feature modules (`dashboard/`, `inventory/`, `requests/`, `donors/`, `organization/`, `admin/`).
 - **LLD Conventions:**
   - Keep `src/app/` focused on routing, layouts, loading/error boundaries, and page composition.
-  - Place reusable UI primitives, feature components, API client adapters, and domain types into dedicated modules (e.g., `src/features/<feature>/`, `src/components/`, `src/lib/`).
+  - Place reusable UI primitives, feature components, API client adapters, and domain types into dedicated modules (`src/features/<feature>/`, `src/components/`, `src/domain/`, `src/lib/`).
   - Separate server/data-fetching concerns from interactive client components (`'use client'`), keeping client boundaries as small and leaf-level as possible.
   - Check `node_modules/next/dist/docs/` before using or changing Next.js 16 APIs (see `web_client/AGENTS.md`).
 
 ### 3.3 `android_app/` (Native Android App)
 
-- **Runtime & Tooling:** Kotlin (`2.2.21`), Android Gradle Plugin (`9.0.1`), Jetpack Compose (BOM `2025.12.00`), Material 3, Java 17 target, `compileSdk = 36`, `minSdk = 24`, `targetSdk = 36`.
+- **Runtime & Tooling:** Kotlin (`2.2.21`), Android Gradle Plugin (`9.0.1`), Jetpack Compose (BOM `2025.12.00`), Material 3, Navigation Compose (`2.9.0`), Lifecycle ViewModel Compose (`2.10.0`), Java 17 target, `compileSdk = 36`, `minSdk = 24`, `targetSdk = 36`.
 - **Application ID / Namespace:** `com.redhope.app`.
-- **Current Baseline:**
-  - `app/src/main/` — Android application entrypoint, Compose UI, and resources.
-  - `app/src/test/` & `app/src/androidTest/` — JUnit unit tests and Compose/Espresso instrumented tests.
+- **Phase 1 Package Structure (`app/src/main/java/com/redhope/app/`):**
+  - `domain/` — Pure Kotlin domain models (`BloodGroup`, `UserProfile`, `DonorRegistration`, `Organization`, `BloodAvailability`, `BloodRequest`, `AppNotification`), `Validators`, and repository interfaces (`AuthRepository`, `ProfileRepository`, `OrganizationRepository`, `BloodRequestRepository`, `NotificationRepository`).
+  - `data/` — Reactive `StateFlow`-backed in-memory repository implementations (`InMemoryAuthProfileRepository`, `InMemoryOrganizationRepository`, `InMemoryBloodRequestRepository`, `InMemoryNotificationRepository`) and `SeedData` for Phase 1 local workflows (designed to be swapped for network/persistence adapters without changing domain or UI layers).
+  - `di/AppContainer.kt` — Lightweight manual dependency container wiring repositories into `RedHopeApp`.
+  - `ui/theme/` — Swiss flat design tokens (`Color.kt`, `Type.kt`, `Tokens.kt`, `Theme.kt`).
+  - `ui/components/` — Reusable stateless Compose primitives (`RedHopeCard`, `RedHopeButtons`, `RedHopeTextField`, `RedHopeBadge`, `BloodGroupSelector`, `RedHopeHeader`, `RedHopeStates`).
+  - `ui/navigation/RedHopeApp.kt` — `NavHost`-based navigation for unauthenticated (`login`, `register`) and authenticated (`search`, `organization_detail`, `requests`, `create_request`, `notifications`, `profile`) flows.
+  - `ui/feature/` — Feature modules (`auth/`, `search/`, `requests/`, `notifications/`, `profile/`) each containing immutable state, `ViewModel`, and stateless `@Composable` screens.
+  - `app/src/test/` & `app/src/androidTest/` — JUnit unit tests (validators, repositories, ViewModels) and Compose/Espresso instrumented tests.
 - **LLD Conventions:**
-  - Follow unidirectional data flow (UDF): Screen/UI state -> `ViewModel` -> Repository/UseCase -> Data sources (network/local).
+  - Follow unidirectional data flow (UDF): Screen/UI state -> `ViewModel` -> Repository -> Data sources (in-memory/network/local).
   - Keep `@Composable` functions stateless where possible by hoisting state and passing immutable state objects + event callbacks.
   - Separate UI models from network/persistence DTOs at the repository boundary.
 

@@ -1,0 +1,34 @@
+import { NotFoundException } from '@nestjs/common';
+import { describe, expect, it, vi } from 'vitest';
+import type { PrismaService } from '../../prisma/prisma.service.js';
+import { NotificationsService } from './notifications.service.js';
+
+describe('NotificationsService', () => {
+  it('lists notifications with unreadCount', async () => {
+    const prisma = {
+      notification: {
+        findMany: vi.fn().mockResolvedValue([{ id: 'n1', isRead: false }]),
+        count: vi.fn().mockResolvedValueOnce(1).mockResolvedValueOnce(1),
+      },
+    } as unknown as PrismaService;
+
+    const service = new NotificationsService(prisma);
+    const result = await service.listForUser('u1', { page: 1, limit: 20 });
+
+    expect(result.items).toHaveLength(1);
+    expect(result.unreadCount).toBe(1);
+  });
+
+  it('throws NotFoundException when marking another users notification', async () => {
+    const prisma = {
+      notification: {
+        findFirst: vi.fn().mockResolvedValue(null),
+      },
+    } as unknown as PrismaService;
+
+    const service = new NotificationsService(prisma);
+    await expect(service.markAsRead('u1', 'n-missing')).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+  });
+});

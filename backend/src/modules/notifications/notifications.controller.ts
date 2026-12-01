@@ -1,0 +1,36 @@
+import { Controller, Get, Param, Patch, Query } from '@nestjs/common';
+import { CurrentUser } from '../../common/auth/auth.decorators.js';
+import type { AuthenticatedUser } from '../../common/auth/auth.types.js';
+import { idParamSchema } from '../../common/schemas/common.schemas.js';
+import { NotificationsService } from './notifications.service.js';
+import {
+  listNotificationsQuerySchema,
+  type ListNotificationsQuery,
+} from './schemas/notifications.schemas.js';
+
+@Controller('api/v1/notifications')
+export class NotificationsController {
+  constructor(private readonly notificationsService: NotificationsService) {}
+
+  @Get()
+  list(
+    @CurrentUser() user: AuthenticatedUser,
+    @Query({ schema: listNotificationsQuerySchema })
+    query: ListNotificationsQuery,
+  ) {
+    return this.notificationsService.listForUser(user.id, query);
+  }
+
+  @Patch('read-all')
+  markAllAsRead(@CurrentUser() user: AuthenticatedUser) {
+    return this.notificationsService.markAllAsRead(user.id);
+  }
+
+  @Patch(':id/read')
+  markAsRead(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', { schema: idParamSchema }) id: string,
+  ) {
+    return this.notificationsService.markAsRead(user.id, id);
+  }
+}

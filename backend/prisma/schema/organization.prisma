@@ -1,0 +1,47 @@
+enum OrganizationType {
+  BLOOD_BANK
+  HOSPITAL
+  NGO
+  CLINIC
+  OTHER
+}
+
+enum VerificationStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+  SUSPENDED
+}
+
+model Organization {
+  id                 String             @id @default(cuid())
+  ownerId            String             @unique
+  name               String
+  type               OrganizationType   @default(BLOOD_BANK)
+  description        String?
+  phone              String
+  email              String
+  address            String
+  city               String
+  state              String
+  postalCode         String?
+  latitude           Float?
+  longitude          Float?
+  licenseNumber      String?
+  operatingHours     String?
+  verificationStatus VerificationStatus @default(PENDING)
+  verificationNotes  String?
+  verifiedAt         DateTime?
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+
+  owner              User                   @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  inventories        BloodInventory[]
+  inventoryHistories InventoryHistory[]
+  managedDonors      Donor[]
+  requestResponses   BloodRequestResponse[]
+  targetedRequests   BloodRequest[]
+
+  @@index([city])
+  @@index([verificationStatus])
+}

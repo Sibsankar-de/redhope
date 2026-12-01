@@ -1,0 +1,27 @@
+model Donor {
+  id               String     @id @default(cuid())
+  userId           String?    @unique
+  managedByOrgId   String?
+  fullName         String
+  phone            String?
+  email            String?
+  bloodGroup       BloodGroup
+  age              Int?
+  weightKg         Float?
+  isAvailable      Boolean    @default(true)
+  lastDonationDate DateTime?
+  city             String?
+  state            String?
+  address          String?
+  latitude         Float?
+  longitude        Float?
+  medicalNotes     String?
+  createdAt        DateTime   @default(now())
+  updatedAt        DateTime   @updatedAt
+
+  user         User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
+  managedByOrg Organization? @relation(fields: [managedByOrgId], references: [id], onDelete: SetNull)
+
+  @@index([bloodGroup, isAvailable])
+  @@index([managedByOrgId])
+}

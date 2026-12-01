@@ -24,6 +24,8 @@ describe('settings', () => {
       POSTGRES_SCHEMA: 'public',
       DATABASE_URL:
         'postgresql://user%40name:p%40ss%3Aword%2F1@localhost:5432/redhope?schema=public',
+      JWT_SECRET: 'redhope-dev-jwt-secret-change-in-production',
+      JWT_EXPIRES_IN_SECONDS: 604800,
     });
   });
 

@@ -1,5 +1,11 @@
 # AGENTS.md
 
+Instructions for AI coding agents working in `backend/`. Follow both the root [AGENTS.md](../AGENTS.md) and this file.
+
+## Scope & Code Quality
+
+- **Only do what is asked.** Make only the changes explicitly requested. Do not write unnecessary code, unrequested features, speculative refactors, or bad/hacky code.
+
 ## NestJS
 
 This app's version of NestJS is likely newer than what you know. https://docs.nestjs.com/llms.txt indexes its documentation, with a markdown page per chapter.

@@ -1,0 +1,28 @@
+enum UserRole {
+  USER
+  ORGANIZATION
+  ADMIN
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  name         String
+  phone        String?
+  role         UserRole @default(USER)
+  isActive     Boolean  @default(true)
+  city         String?
+  state        String?
+  address      String?
+  latitude     Float?
+  longitude    Float?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  organization     Organization?
+  donorProfile     Donor?
+  bloodRequests    BloodRequest[]
+  notifications    Notification[]
+  inventoryUpdates InventoryHistory[]
+}

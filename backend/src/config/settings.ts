@@ -28,6 +28,25 @@ function parsePort(
   return parsed;
 }
 
+function parsePositiveInt(
+  raw: string | undefined,
+  fallback: number,
+  key: string,
+): number {
+  if (raw === undefined || raw.trim() === '') {
+    return fallback;
+  }
+  const parsed = Number.parseInt(raw, 10);
+  if (
+    !Number.isInteger(parsed) ||
+    String(parsed) !== raw.trim() ||
+    parsed < 1
+  ) {
+    throw new Error(`Invalid positive integer for ${key}: "${raw}"`);
+  }
+  return parsed;
+}
+
 export function createSettings(env: NodeJS.ProcessEnv = process.env) {
   const POSTGRES_HOST = env['POSTGRES_HOST']?.trim() || 'localhost';
   const POSTGRES_PORT = parsePort(env['POSTGRES_PORT'], 5432, 'POSTGRES_PORT');
@@ -35,6 +54,13 @@ export function createSettings(env: NodeJS.ProcessEnv = process.env) {
   const POSTGRES_PASSWORD = requireEnv(env, 'POSTGRES_PASSWORD');
   const POSTGRES_DB = requireEnv(env, 'POSTGRES_DB');
   const POSTGRES_SCHEMA = env['POSTGRES_SCHEMA']?.trim() || 'public';
+  const JWT_SECRET =
+    env['JWT_SECRET']?.trim() || 'redhope-dev-jwt-secret-change-in-production';
+  const JWT_EXPIRES_IN_SECONDS = parsePositiveInt(
+    env['JWT_EXPIRES_IN_SECONDS'],
+    60 * 60 * 24 * 7,
+    'JWT_EXPIRES_IN_SECONDS',
+  );
 
   const url = new URL(
     `postgresql://${POSTGRES_HOST}:${POSTGRES_PORT}/${POSTGRES_DB}`,
@@ -52,6 +78,8 @@ export function createSettings(env: NodeJS.ProcessEnv = process.env) {
     POSTGRES_DB,
     POSTGRES_SCHEMA,
     DATABASE_URL: url.toString(),
+    JWT_SECRET,
+    JWT_EXPIRES_IN_SECONDS,
   } as const;
 }
 

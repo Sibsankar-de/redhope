@@ -1,0 +1,65 @@
+enum RequestUrgency {
+  CRITICAL
+  HIGH
+  NORMAL
+}
+
+enum BloodRequestStatus {
+  OPEN
+  ACCEPTED
+  PARTIALLY_FULFILLED
+  FULFILLED
+  CANCELLED
+}
+
+enum ResponseStatus {
+  ACCEPTED
+  PARTIALLY_FULFILLED
+  FULFILLED
+  REJECTED
+}
+
+model BloodRequest {
+  id                   String             @id @default(cuid())
+  requesterId          String
+  targetOrganizationId String?
+  patientName          String
+  bloodGroup           BloodGroup
+  unitsRequired        Int
+  urgency              RequestUrgency     @default(HIGH)
+  status               BloodRequestStatus @default(OPEN)
+  hospitalName         String?
+  address              String
+  city                 String
+  state                String
+  latitude             Float?
+  longitude            Float?
+  contactPhone         String
+  notes                String?
+  createdAt            DateTime           @default(now())
+  updatedAt            DateTime           @updatedAt
+
+  requester          User                   @relation(fields: [requesterId], references: [id], onDelete: Cascade)
+  targetOrganization Organization?          @relation(fields: [targetOrganizationId], references: [id], onDelete: SetNull)
+  responses          BloodRequestResponse[]
+
+  @@index([status, bloodGroup])
+  @@index([city])
+  @@index([requesterId])
+}
+
+model BloodRequestResponse {
+  id             String         @id @default(cuid())
+  requestId      String
+  organizationId String
+  status         ResponseStatus
+  unitsOffered   Int            @default(0)
+  message        String?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  request      BloodRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([requestId, organizationId])
+}
