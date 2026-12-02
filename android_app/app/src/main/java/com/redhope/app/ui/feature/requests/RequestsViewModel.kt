@@ -1,9 +1,11 @@
 package com.redhope.app.ui.feature.requests
 
+import com.redhope.app.domain.jyoti.JyotiNlpParser
 import com.redhope.app.domain.model.BloodGroup
 import com.redhope.app.domain.model.BloodRequest
 import com.redhope.app.domain.model.CreateBloodRequestInput
 import com.redhope.app.domain.model.DonorResponseStatus
+import com.redhope.app.domain.model.ExtractedBloodRequest
 import com.redhope.app.domain.model.Organization
 import com.redhope.app.domain.model.RequestStatus
 import com.redhope.app.domain.model.RequestUrgency
@@ -58,6 +60,8 @@ data class CreateRequestFormState(
     val urgency: RequestUrgency = RequestUrgency.CRITICAL,
     val notes: String = "",
     val targetOrganizationId: String? = null,
+    val quickFillPrompt: String = "",
+    val quickFillSummary: String? = null,
     val patientNameError: String? = null,
     val unitsError: String? = null,
     val addressError: String? = null,
@@ -277,6 +281,41 @@ class RequestsViewModel(
                 stateError = null
             )
         }
+    }
+
+    fun prefillFromExtracted(extracted: ExtractedBloodRequest) {
+        _formState.update { current ->
+            current.copy(
+                patientName = extracted.patientName.ifBlank { current.patientName },
+                bloodGroup = extracted.bloodGroup ?: current.bloodGroup,
+                unitsText = extracted.unitsNeeded.toString(),
+                hospitalName = extracted.hospitalName.ifBlank { current.hospitalName },
+                address = extracted.address.ifBlank { current.address },
+                city = extracted.city.ifBlank { current.city },
+                state = extracted.state.ifBlank { current.state },
+                contactPhone = extracted.contactPhone.ifBlank { current.contactPhone },
+                urgency = extracted.urgency,
+                notes = extracted.notes.ifBlank { current.notes },
+                quickFillSummary = extracted.confidenceSummary.ifBlank { null },
+                patientNameError = null,
+                unitsError = null,
+                addressError = null,
+                cityError = null,
+                contactPhoneError = null,
+                submitError = null
+            )
+        }
+    }
+
+    fun onQuickFillPromptChange(value: String) {
+        _formState.update { it.copy(quickFillPrompt = value) }
+    }
+
+    fun extractQuickFillWithJyoti() {
+        val raw = _formState.value.quickFillPrompt.trim()
+        if (raw.isEmpty()) return
+        val extracted = JyotiNlpParser.extractBloodRequest(raw)
+        prefillFromExtracted(extracted)
     }
 
     fun onPatientNameChange(value: String) {

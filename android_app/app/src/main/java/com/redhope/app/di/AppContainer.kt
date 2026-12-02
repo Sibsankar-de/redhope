@@ -2,6 +2,7 @@ package com.redhope.app.di
 
 import android.content.Context
 import com.redhope.app.BuildConfig
+import com.redhope.app.data.local.LocalJyotiStore
 import com.redhope.app.data.local.LocalPhase2Store
 import com.redhope.app.data.local.SharedPreferencesTokenStore
 import com.redhope.app.data.local.TokenStore
@@ -10,12 +11,14 @@ import com.redhope.app.data.remote.RemoteAuthProfileRepository
 import com.redhope.app.data.remote.RemoteBloodRequestRepository
 import com.redhope.app.data.remote.RemoteCommunityRepository
 import com.redhope.app.data.remote.RemoteDonorNetworkRepository
+import com.redhope.app.data.remote.RemoteJyotiRepository
 import com.redhope.app.data.remote.RemoteNotificationRepository
 import com.redhope.app.data.remote.RemoteOrganizationRepository
 import com.redhope.app.domain.repository.AuthRepository
 import com.redhope.app.domain.repository.BloodRequestRepository
 import com.redhope.app.domain.repository.CommunityRepository
 import com.redhope.app.domain.repository.DonorNetworkRepository
+import com.redhope.app.domain.repository.JyotiRepository
 import com.redhope.app.domain.repository.NotificationRepository
 import com.redhope.app.domain.repository.OrganizationRepository
 import com.redhope.app.domain.repository.ProfileRepository
@@ -24,6 +27,7 @@ class AppContainer(context: Context) {
     private val appContext = context.applicationContext
     private val tokenStore: TokenStore = SharedPreferencesTokenStore(appContext)
     private val localPhase2Store = LocalPhase2Store(appContext)
+    private val localJyotiStore = LocalJyotiStore(appContext)
     private val apiClient = ApiClient(
         baseUrl = BuildConfig.API_BASE_URL,
         tokenStore = tokenStore
@@ -41,4 +45,10 @@ class AppContainer(context: Context) {
     val bloodRequestRepository: BloodRequestRepository = RemoteBloodRequestRepository(apiClient, localPhase2Store)
     val donorNetworkRepository: DonorNetworkRepository = RemoteDonorNetworkRepository(apiClient, localPhase2Store)
     val communityRepository: CommunityRepository = RemoteCommunityRepository(apiClient, localPhase2Store)
+    val jyotiRepository: JyotiRepository = RemoteJyotiRepository(
+        apiClient = apiClient,
+        organizationRepository = organizationRepository,
+        communityRepository = communityRepository,
+        localStore = localJyotiStore
+    )
 }

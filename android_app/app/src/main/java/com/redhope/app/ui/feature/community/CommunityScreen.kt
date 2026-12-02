@@ -109,6 +109,26 @@ fun CommunityScreen(
         }
 
         if (uiState.activeTab == CommunityTab.CAMPS) {
+            if (uiState.recommendedCamps.isNotEmpty() && uiState.locationQuery.isBlank()) {
+                item(key = "jyoti_camp_recommendations") {
+                    RedHopeCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        borderColor = MaterialTheme.colorScheme.primary
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(RedHopeSpacing.xs)) {
+                            RedHopeStatusBadge(text = "Recommended by Jyoti", tone = BadgeTone.INFO)
+                            uiState.recommendedCamps.forEach { rec ->
+                                Text(
+                                    text = "${rec.camp.title} — ${rec.reason}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             if (camps.isEmpty()) {
                 item {
                     RedHopeEmptyState(

@@ -13,6 +13,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -23,12 +24,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import com.redhope.app.domain.model.BloodGroup
 import com.redhope.app.domain.model.RequestUrgency
+import com.redhope.app.ui.components.BadgeTone
 import com.redhope.app.ui.components.BloodGroupSelector
 import com.redhope.app.ui.components.RedHopeCard
 import com.redhope.app.ui.components.RedHopeDivider
 import com.redhope.app.ui.components.RedHopeErrorBanner
+import com.redhope.app.ui.components.RedHopeOutlinedButton
 import com.redhope.app.ui.components.RedHopePrimaryButton
 import com.redhope.app.ui.components.RedHopeSelectableChip
+import com.redhope.app.ui.components.RedHopeStatusBadge
 import com.redhope.app.ui.components.RedHopeTextField
 import com.redhope.app.ui.theme.RedHopeSpacing
 
@@ -47,6 +51,8 @@ fun CreateRequestScreen(
     onNotesChange: (String) -> Unit,
     onSubmit: () -> Unit,
     onBack: () -> Unit,
+    onQuickFillPromptChange: (String) -> Unit = {},
+    onExtractWithJyoti: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -83,6 +89,41 @@ fun CreateRequestScreen(
 
         if (state.submitError != null) {
             RedHopeErrorBanner(message = state.submitError)
+        }
+
+        RedHopeCard(modifier = Modifier.fillMaxWidth()) {
+            Column(verticalArrangement = Arrangement.spacedBy(RedHopeSpacing.sm)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(RedHopeSpacing.xs)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.AutoAwesome,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        text = "Quick Fill with Jyoti",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+                RedHopeTextField(
+                    value = state.quickFillPrompt,
+                    onValueChange = onQuickFillPromptChange,
+                    label = "Describe the emergency in plain words",
+                    placeholder = "e.g. Urgent 2 units O- for Rahul at Apollo Hospital Bengaluru 9876543210"
+                )
+                state.quickFillSummary?.let { summary ->
+                    RedHopeStatusBadge(text = summary, tone = BadgeTone.INFO)
+                }
+                RedHopeOutlinedButton(
+                    text = "Extract Details",
+                    onClick = onExtractWithJyoti,
+                    enabled = state.quickFillPrompt.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
         }
 
         RedHopeCard(modifier = Modifier.fillMaxWidth()) {

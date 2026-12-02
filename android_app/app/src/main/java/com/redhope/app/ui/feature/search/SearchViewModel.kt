@@ -1,5 +1,6 @@
 package com.redhope.app.ui.feature.search
 
+import com.redhope.app.domain.jyoti.JyotiNlpParser
 import com.redhope.app.domain.model.BloodGroup
 import com.redhope.app.domain.model.Organization
 import com.redhope.app.domain.repository.OrganizationRepository
@@ -16,6 +17,8 @@ import kotlinx.coroutines.launch
 data class SearchUiState(
     val selectedBloodGroup: BloodGroup? = null,
     val locationQuery: String = "",
+    val naturalLanguageQuery: String = "",
+    val naturalLanguageInterpretation: String? = null,
     val organizations: List<Organization> = emptyList(),
     val isLoading: Boolean = false,
     val errorMessage: String? = null,
@@ -45,8 +48,44 @@ class SearchViewModel(
         refreshSearch()
     }
 
+    fun onNaturalLanguageQueryChange(query: String) {
+        _uiState.update { it.copy(naturalLanguageQuery = query) }
+    }
+
+    fun applyNaturalLanguageSearch() {
+        val raw = _uiState.value.naturalLanguageQuery.trim()
+        if (raw.isEmpty()) return
+        val parsed = JyotiNlpParser.parseSearchQuery(raw)
+        _uiState.update {
+            it.copy(
+                selectedBloodGroup = parsed.bloodGroup,
+                locationQuery = parsed.locationQuery,
+                naturalLanguageInterpretation = parsed.interpretationSummary
+            )
+        }
+        refreshSearch()
+    }
+
+    fun applyFilters(bloodGroup: BloodGroup?, locationQuery: String) {
+        _uiState.update {
+            it.copy(
+                selectedBloodGroup = bloodGroup,
+                locationQuery = locationQuery,
+                naturalLanguageInterpretation = null
+            )
+        }
+        refreshSearch()
+    }
+
     fun clearFilters() {
-        _uiState.update { it.copy(selectedBloodGroup = null, locationQuery = "") }
+        _uiState.update {
+            it.copy(
+                selectedBloodGroup = null,
+                locationQuery = "",
+                naturalLanguageQuery = "",
+                naturalLanguageInterpretation = null
+            )
+        }
         refreshSearch()
     }
 

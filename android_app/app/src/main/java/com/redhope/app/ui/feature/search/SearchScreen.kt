@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Icon
@@ -28,6 +29,7 @@ import com.redhope.app.ui.components.RedHopeCard
 import com.redhope.app.ui.components.RedHopeDivider
 import com.redhope.app.ui.components.RedHopeEmptyState
 import com.redhope.app.ui.components.RedHopeErrorBanner
+import com.redhope.app.ui.components.RedHopeOutlinedButton
 import com.redhope.app.ui.components.RedHopeScreenHeader
 import com.redhope.app.ui.components.RedHopeSectionHeader
 import com.redhope.app.ui.components.RedHopeStatusBadge
@@ -43,6 +45,8 @@ fun SearchScreen(
     onClearFilters: () -> Unit,
     onRefresh: () -> Unit,
     onOrganizationClick: (String) -> Unit,
+    onNaturalLanguageQueryChange: (String) -> Unit = {},
+    onApplyNaturalLanguageSearch: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     LazyColumn(
@@ -63,6 +67,52 @@ fun SearchScreen(
         if (state.errorMessage != null) {
             item {
                 RedHopeErrorBanner(message = state.errorMessage)
+            }
+        }
+
+        item {
+            RedHopeCard(modifier = Modifier.fillMaxWidth()) {
+                Column(verticalArrangement = Arrangement.spacedBy(RedHopeSpacing.sm)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(RedHopeSpacing.xs)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.AutoAwesome,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                        Text(
+                            text = "Natural-Language Search",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                    RedHopeTextField(
+                        value = state.naturalLanguageQuery,
+                        onValueChange = onNaturalLanguageQueryChange,
+                        label = "Describe what you need",
+                        placeholder = "e.g. Need O- blood in Bengaluru"
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        state.naturalLanguageInterpretation?.let { summary ->
+                            RedHopeStatusBadge(
+                                text = summary,
+                                tone = BadgeTone.INFO,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
+                        } ?: Spacer(modifier = Modifier.weight(1f))
+                        RedHopeOutlinedButton(
+                            text = "Smart Search",
+                            onClick = onApplyNaturalLanguageSearch,
+                            enabled = state.naturalLanguageQuery.isNotBlank()
+                        )
+                    }
+                }
             }
         }
 

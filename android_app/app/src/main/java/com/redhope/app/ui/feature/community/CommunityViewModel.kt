@@ -1,10 +1,14 @@
 package com.redhope.app.ui.feature.community
 
+import com.redhope.app.domain.jyoti.JyotiAssistantEngine
+import com.redhope.app.domain.model.CampRecommendation
 import com.redhope.app.domain.model.CommunityCampaign
 import com.redhope.app.domain.model.DonationCamp
+import com.redhope.app.domain.model.JyotiUserContext
 import com.redhope.app.domain.model.NotificationCategory
 import com.redhope.app.domain.repository.CommunityRepository
 import com.redhope.app.domain.repository.NotificationRepository
+import com.redhope.app.domain.repository.ProfileRepository
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -25,13 +29,15 @@ data class CommunityUiState(
     val locationQuery: String = "",
     val isLoading: Boolean = false,
     val feedbackMessage: String? = null,
-    val errorMessage: String? = null
+    val errorMessage: String? = null,
+    val recommendedCamps: List<CampRecommendation> = emptyList()
 )
 
 class CommunityViewModel(
     private val communityRepository: CommunityRepository,
     private val notificationRepository: NotificationRepository,
-    dispatcher: CoroutineDispatcher = Dispatchers.Main.immediate
+    dispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
+    private val profileRepository: ProfileRepository? = null
 ) {
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
 
@@ -43,6 +49,20 @@ class CommunityViewModel(
 
     init {
         refresh()
+        scope.launch {
+            camps.collect { campList ->
+                val profile = profileRepository?.profile?.value
+                val context = JyotiUserContext(
+                    userCity = profile?.city.orEmpty(),
+                    userBloodGroup = profile?.bloodGroup
+                )
+                _uiState.update {
+                    it.copy(
+                        recommendedCamps = JyotiAssistantEngine.recommendCamps(campList, context).take(2)
+                    )
+                }
+            }
+        }
     }
 
     fun selectTab(tab: CommunityTab) {

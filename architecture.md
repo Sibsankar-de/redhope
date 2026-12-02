@@ -50,11 +50,11 @@ redhope/
 - **Runtime & Tooling:** Node.js ESM (`"type": "module"`), NestJS v12 (`@nestjs/platform-express`), TypeScript 6, Prisma ORM 7 (`@prisma/client`, `@prisma/adapter-pg`), PostgreSQL 17, Zod (`StandardSchemaValidationPipe`), Vitest (unit & e2e), `oxlint` (`--type-aware`), Prettier.
 - **Core Infrastructure & Cross-Cutting:**
   - `src/main.ts` — Application bootstrap (CORS enabled, shutdown hooks, global `StandardSchemaValidationPipe`, listens on `PORT`, default `3000`).
-  - `src/config/settings.ts` — Typed environment configuration (`DATABASE_URL`, `PORT`, `JWT_SECRET`, `JWT_EXPIRES_IN_SECONDS`).
-  - `src/app.module.ts` — Root NestJS module registering `PrismaModule`, Phase 1 feature modules, and global `JwtAuthGuard` + `RolesGuard` via `APP_GUARD`.
+  - `src/config/settings.ts` — Typed environment configuration (`DATABASE_URL`, `PORT`, `JWT_SECRET`, `JWT_EXPIRES_IN_SECONDS`, and optional `AI_PROVIDER`, `AI_API_KEY`, `AI_MODEL`, `AI_TIMEOUT_MS`).
+  - `src/app.module.ts` — Root NestJS module registering `PrismaModule`, feature modules, and global `JwtAuthGuard` + `RolesGuard` via `APP_GUARD`.
   - `src/prisma/prisma.module.ts`, `src/prisma/prisma.service.ts` — Global database module wrapping `PrismaClient` with `PrismaPg` and NestJS `OnModuleInit`/`OnModuleDestroy` lifecycle hooks.
   - `src/common/` — Shared auth guards/decorators (`@Public()`, `@Roles()`, `@CurrentUser()`, `JwtAuthGuard`, `RolesGuard`), Node `crypto`-based `scrypt` password hashing and HMAC-SHA256 JWT utilities, Haversine distance calculation, and shared Zod schemas (`bloodGroupSchema`, `paginationQuerySchema`, `locationSearchQuerySchema`).
-  - `prisma/schema/`, `prisma7.config.ts` — Multi-file Prisma ORM 7 PostgreSQL schema (`schema.prisma`, `user.prisma`, `organization.prisma`, `inventory.prisma`, `donor.prisma`, `request.prisma`, `notification.prisma`, `camp.prisma`, `campaign.prisma`) generating the client to `src/generated/prisma/`.
+  - `prisma/schema/`, `prisma7.config.ts` — Multi-file Prisma ORM 7 PostgreSQL schema (`schema.prisma`, `user.prisma`, `organization.prisma`, `inventory.prisma`, `donor.prisma`, `request.prisma`, `notification.prisma`, `camp.prisma`, `campaign.prisma`, `ai.prisma`) generating the client to `src/generated/prisma/`.
   - `docker-compose.yml` — Local PostgreSQL 17 service (`postgres:17-alpine`) for development.
 - **Feature Modules (`src/modules/`, versioned under `/api/v1`):**
   - `auth/` — User registration & login, organization onboarding (creates `ORGANIZATION` user, `PENDING` organization, and 8 initialized blood inventory rows), and `/auth/me`.
@@ -68,6 +68,7 @@ redhope/
   - `requests/` — Emergency blood request creation with auto-distribution to nearby verified organizations & matching donors, location-based request discovery (`/requests/nearby`), request prioritization, donor matching & donor responses, progress timeline updates, requester-responder messaging, fulfilment tracking, shareable request summaries (`/requests/share/:shareCode`), and organization responses.
   - `notifications/` — In-app notification listing, read-state management, and per-user notification preferences (`/notifications/preferences`).
   - `admin/` — Admin user status management and organization verification/approval workflow.
+  - `ai/` — Phase 3 Jyoti AI assistant & intelligent platform module (`/api/v1/ai/*` and `/api/v1/ai/organization/*`): multilingual FAQ & navigation guidance, multi-turn conversation persistence (`AiConversation`, `AiMessage`), natural-language search across blood inventory/organizations/camps, conversational blood request extraction & creation, personalized camp recommendations & user guidance, and organization AI insights (inventory availability, shortages, aging/expiry risk, request/donation/camp summaries, and workflow assistance) with optional Gemini LLM integration (`AiLlmProvider`) and deterministic domain fallback.
 - **LLD Conventions:**
   - Organize each domain capability as a NestJS feature module (`src/modules/<feature>/` or `src/<feature>/`) with clear separation between:
     - `*.controller.ts` (HTTP routing, schema validation, response mapping)
@@ -80,9 +81,10 @@ redhope/
 ### 3.2 `web_client/` (Next.js Web App)
 
 - **Runtime & Tooling:** Next.js 16 (App Router), React 19 (with `babel-plugin-react-compiler`), TypeScript 5, Tailwind CSS v4 (`@tailwindcss/turbopack`), ESLint 9 (`eslint-config-next`), `lucide-react`, `class-variance-authority`, `clsx`, `tailwind-merge`.
-- **Phase 1 & Phase 2 Architecture:**
+- **Phase 1, Phase 2 & Phase 3 Architecture:**
   - `src/app/` — App Router pages and layouts:
-    - `/` (`page.tsx`) — Organization dashboard & activity overview.
+    - `/` (`page.tsx`) — Organization dashboard, activity overview, and Jyoti AI operational brief.
+    - `/assistant` — Jyoti AI Assistant workspace for natural-language organizational queries, inventory/shortage/expiry insights, request/donation/camp summaries, and guided workflow shortcuts.
     - `/inventory` — Blood inventory, availability thresholds, and stock update history.
     - `/requests` — Blood request filtering/prioritization, fulfilment tracking, multi-org response desk, donor coordination, and coordination notes.
     - `/donors` — Donor network activity (90-day eligibility & availability) and donation record ledger.
@@ -93,11 +95,11 @@ redhope/
     - `/profile` — Organization profile management and verification submission.
     - `/onboarding` — New organization registration flow.
     - `/admin` — Platform administration for user access and organization verification/approval.
-  - `src/domain/` — Pure domain models (`types.ts`), blood compatibility/eligibility rules (`blood.ts`), and repository contracts (`repositories.ts`).
-  - `src/lib/api/` & `src/lib/data/` — Typed HTTP client (`client.ts`), API-first repositories (`repositories.ts`), and localStorage-backed Phase 2 fallback store (`phase2-store.ts`) behind `src/domain/repositories.ts`.
+  - `src/domain/` — Pure domain models (`types.ts`), blood compatibility/eligibility rules (`blood.ts`), Jyoti AI operational intelligence & query engine (`jyoti-engine.ts`), and repository contracts (`repositories.ts`).
+  - `src/lib/api/` & `src/lib/data/` — Typed HTTP client (`client.ts`), API-first repositories (`repositories.ts`), localStorage-backed Phase 2 fallback store (`phase2-store.ts`), and Phase 3 Jyoti AI fallback store (`phase3-ai-store.ts`) behind `src/domain/repositories.ts`.
   - `src/components/ui/` — Domain-agnostic Swiss/flat UI primitives (`button`, `badge`, `card`, `input`, `progress`, `table`).
   - `src/components/layout/` & `src/components/status-badge.tsx` — App shell navigation and status badge mappings.
-  - `src/features/` — Feature modules (`dashboard/`, `inventory/`, `requests/`, `donors/`, `camps/`, `campaigns/`, `staff/`, `reports/`, `organization/`, `admin/`).
+  - `src/features/` — Feature modules (`dashboard/`, `assistant/`, `inventory/`, `requests/`, `donors/`, `camps/`, `campaigns/`, `staff/`, `reports/`, `organization/`, `admin/`).
 - **LLD Conventions:**
   - Keep `src/app/` focused on routing, layouts, loading/error boundaries, and page composition.
   - Place reusable UI primitives, feature components, API client adapters, and domain types into dedicated modules (`src/features/<feature>/`, `src/components/`, `src/domain/`, `src/lib/`).
@@ -108,14 +110,14 @@ redhope/
 
 - **Runtime & Tooling:** Kotlin (`2.2.21`), Android Gradle Plugin (`9.0.1`), Jetpack Compose (BOM `2025.12.00`), Material 3, Navigation Compose (`2.9.0`), Lifecycle ViewModel Compose (`2.10.0`), Java 17 target, `compileSdk = 36`, `minSdk = 24`, `targetSdk = 36`.
 - **Application ID / Namespace:** `com.redhope.app`.
-- **Phase 1 & Phase 2 Package Structure (`app/src/main/java/com/redhope/app/`):**
-  - `domain/` — Pure Kotlin domain models (`BloodGroup`, `UserProfile`, `DonorRegistration`, `Organization`, `BloodAvailability`, `BloodRequest`, `RequestResponder`, `RequestProgressUpdate`, `ShareableRequestFormatter`, `DonationRecord`, `DonorMilestone`, `DonorStats`, `DonorNetworkCalculator`, `DonationCamp`, `CommunityCampaign`, `AppNotification`, `NotificationPreferences`), `Validators`, and repository interfaces (`AuthRepository`, `ProfileRepository`, `OrganizationRepository`, `BloodRequestRepository`, `DonorNetworkRepository`, `CommunityRepository`, `NotificationRepository`).
-  - `data/` — Remote HTTP + JSON repositories (`ApiClient`, `ApiDtos`, `RemoteAuthProfileRepository`, `RemoteOrganizationRepository`, `RemoteBloodRequestRepository`, `RemoteDonorNetworkRepository`, `RemoteCommunityRepository`, `RemoteNotificationRepository`) using `OkHttp` + `kotlinx.serialization`, `SharedPreferencesTokenStore` (`TokenStore`) for JWT session persistence, and `LocalPhase2Store` (`SharedPreferences` + JSON) for offline/Phase 2 local persistence and fallback when Phase 2 backend endpoints are unavailable.
-  - `di/AppContainer.kt` — Manual dependency container wiring `TokenStore`, `LocalPhase2Store`, `ApiClient` (`BuildConfig.API_BASE_URL`), and repositories into `RedHopeApp`.
+- **Phase 1, Phase 2 & Phase 3 Package Structure (`app/src/main/java/com/redhope/app/`):**
+  - `domain/` — Pure Kotlin domain models (`BloodGroup`, `UserProfile`, `DonorRegistration`, `Organization`, `BloodAvailability`, `BloodRequest`, `RequestResponder`, `RequestProgressUpdate`, `ShareableRequestFormatter`, `DonationRecord`, `DonorMilestone`, `DonorStats`, `DonorNetworkCalculator`, `DonationCamp`, `CommunityCampaign`, `AppNotification`, `NotificationPreferences`, `JyotiModels`), pure-Kotlin AI/NLP engine (`domain/jyoti/`: `JyotiNlpParser`, `JyotiKnowledgeBase`, `JyotiAssistantEngine`), `Validators`, and repository interfaces (`AuthRepository`, `ProfileRepository`, `OrganizationRepository`, `BloodRequestRepository`, `DonorNetworkRepository`, `CommunityRepository`, `NotificationRepository`, `JyotiRepository`).
+  - `data/` — Remote HTTP + JSON repositories (`ApiClient`, `ApiDtos`, `Phase2ApiDtos`, `Phase3ApiDtos`, `RemoteAuthProfileRepository`, `RemoteOrganizationRepository`, `RemoteBloodRequestRepository`, `RemoteDonorNetworkRepository`, `RemoteCommunityRepository`, `RemoteNotificationRepository`, `RemoteJyotiRepository`) using `OkHttp` + `kotlinx.serialization`, `SharedPreferencesTokenStore` (`TokenStore`) for JWT session persistence, `LocalPhase2Store` (`SharedPreferences` + JSON) for offline/Phase 2 local persistence, and `LocalJyotiStore` for persisting Jyoti language preferences and conversation history alongside on-device NLP/AI fallback.
+  - `di/AppContainer.kt` — Manual dependency container wiring `TokenStore`, `LocalPhase2Store`, `LocalJyotiStore`, `ApiClient` (`BuildConfig.API_BASE_URL`), and repositories into `RedHopeApp`.
   - `ui/theme/` — Swiss flat design tokens (`Color.kt`, `Type.kt`, `Tokens.kt`, `Theme.kt`).
   - `ui/components/` — Reusable stateless Compose primitives (`RedHopeCard`, `RedHopeButtons`, `RedHopeTextField`, `RedHopeBadge`, `BloodGroupSelector`, `RedHopeHeader`, `RedHopeProgressBar`, `RedHopeStates`).
-  - `ui/navigation/RedHopeApp.kt` — `NavHost`-based navigation for unauthenticated (`login`, `register`) and authenticated (`search`, `organization_detail`, `requests`, `request_detail`, `create_request`, `community`, `donor_hub`, `notifications`, `notification_preferences`, `profile`) flows.
-  - `ui/feature/` — Feature modules (`auth/`, `search/`, `requests/`, `community/`, `donor/`, `notifications/`, `profile/`) each containing immutable state, `ViewModel`, and stateless `@Composable` screens.
+  - `ui/navigation/RedHopeApp.kt` — `NavHost`-based navigation for unauthenticated (`login`, `register`) and authenticated (`search`, `organization_detail`, `requests`, `request_detail`, `create_request`, `community`, `donor_hub`, `notifications`, `notification_preferences`, `profile`, `jyoti`) flows, with an `Ask Jyoti` flat action button and deep-linked AI navigation targets.
+  - `ui/feature/` — Feature modules (`auth/`, `search/`, `requests/`, `community/`, `donor/`, `notifications/`, `profile/`, `jyoti/`) each containing immutable state, `ViewModel`, and stateless `@Composable` screens, including natural-language blood search (`SearchScreen`), Quick Fill emergency request extraction (`CreateRequestScreen`), personalized camp recommendations (`CommunityScreen`), and the multilingual Jyoti AI assistant (`JyotiScreen`).
   - `app/src/test/` & `app/src/androidTest/` — JUnit unit tests (validators, repositories, ViewModels) and Compose/Espresso instrumented tests.
 - **LLD Conventions:**
   - Follow unidirectional data flow (UDF): Screen/UI state -> `ViewModel` -> Repository -> Data sources (in-memory/network/local).

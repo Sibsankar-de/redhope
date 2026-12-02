@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Bloodtype
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.Notifications
@@ -11,6 +12,8 @@ import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -30,14 +33,18 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.redhope.app.di.AppContainer
+import com.redhope.app.domain.model.JyotiNavigationTarget
 import com.redhope.app.ui.components.RedHopeDivider
 import com.redhope.app.ui.feature.auth.AuthViewModel
 import com.redhope.app.ui.feature.auth.LoginScreen
 import com.redhope.app.ui.feature.auth.RegisterScreen
 import com.redhope.app.ui.feature.community.CommunityScreen
+import com.redhope.app.ui.feature.community.CommunityTab
 import com.redhope.app.ui.feature.community.CommunityViewModel
 import com.redhope.app.ui.feature.donor.DonorNetworkScreen
 import com.redhope.app.ui.feature.donor.DonorNetworkViewModel
+import com.redhope.app.ui.feature.jyoti.JyotiScreen
+import com.redhope.app.ui.feature.jyoti.JyotiViewModel
 import com.redhope.app.ui.feature.notifications.NotificationPreferencesScreen
 import com.redhope.app.ui.feature.notifications.NotificationsScreen
 import com.redhope.app.ui.feature.notifications.NotificationsViewModel
@@ -50,6 +57,7 @@ import com.redhope.app.ui.feature.requests.RequestsViewModel
 import com.redhope.app.ui.feature.search.OrganizationDetailScreen
 import com.redhope.app.ui.feature.search.SearchScreen
 import com.redhope.app.ui.feature.search.SearchViewModel
+import com.redhope.app.ui.theme.RedHopeShapes
 
 private object Routes {
     const val LOGIN = "login"
@@ -64,6 +72,7 @@ private object Routes {
     const val NOTIFICATIONS = "notifications"
     const val NOTIFICATION_PREFERENCES = "notification_preferences"
     const val PROFILE = "profile"
+    const val JYOTI = "jyoti"
 }
 
 private enum class TopLevelTab(
@@ -144,7 +153,11 @@ private fun AuthenticatedShell(
     val searchViewModel = remember(container) { SearchViewModel(container.organizationRepository) }
     val requestsViewModel = remember(container) { RequestsViewModel(container.bloodRequestRepository) }
     val communityViewModel = remember(container) {
-        CommunityViewModel(container.communityRepository, container.notificationRepository)
+        CommunityViewModel(
+            communityRepository = container.communityRepository,
+            notificationRepository = container.notificationRepository,
+            profileRepository = container.profileRepository
+        )
     }
     val donorNetworkViewModel = remember(container) {
         DonorNetworkViewModel(
@@ -155,6 +168,16 @@ private fun AuthenticatedShell(
     }
     val notificationsViewModel = remember(container) { NotificationsViewModel(container.notificationRepository) }
     val profileViewModel = remember(container) { ProfileViewModel(container.profileRepository) }
+    val jyotiViewModel = remember(container) {
+        JyotiViewModel(
+            jyotiRepository = container.jyotiRepository,
+            profileRepository = container.profileRepository,
+            donorNetworkRepository = container.donorNetworkRepository,
+            communityRepository = container.communityRepository,
+            bloodRequestRepository = container.bloodRequestRepository,
+            notificationRepository = container.notificationRepository
+        )
+    }
 
     val searchState by searchViewModel.uiState.collectAsState()
     val requests by requestsViewModel.requests.collectAsState()
@@ -174,6 +197,7 @@ private fun AuthenticatedShell(
     val selectedNotificationCategory by notificationsViewModel.selectedCategory.collectAsState()
     val notificationPreferences by notificationsViewModel.preferences.collectAsState()
     val profileState by profileViewModel.uiState.collectAsState()
+    val jyotiState by jyotiViewModel.uiState.collectAsState()
 
     val unreadCount = notifications.count { !it.isRead }
     val navBackStackEntry by navController.currentBackStackEntryAsState()
@@ -183,6 +207,37 @@ private fun AuthenticatedShell(
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
+        floatingActionButton = {
+            if (showBottomBar) {
+                ExtendedFloatingActionButton(
+                    onClick = {
+                        jyotiViewModel.setCurrentScreen(currentRoute ?: Routes.SEARCH)
+                        navController.navigate(Routes.JYOTI)
+                    },
+                    shape = RedHopeShapes.medium,
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    elevation = FloatingActionButtonDefaults.elevation(
+                        defaultElevation = 0.dp,
+                        pressedElevation = 0.dp,
+                        focusedElevation = 0.dp,
+                        hoveredElevation = 0.dp
+                    ),
+                    icon = {
+                        Icon(
+                            imageVector = Icons.Outlined.AutoAwesome,
+                            contentDescription = "Ask Jyoti"
+                        )
+                    },
+                    text = {
+                        Text(
+                            text = "Ask Jyoti",
+                            style = MaterialTheme.typography.labelLarge
+                        )
+                    }
+                )
+            }
+        },
         bottomBar = {
             if (showBottomBar) {
                 Column {
@@ -247,7 +302,9 @@ private fun AuthenticatedShell(
                     onOrganizationClick = { orgId ->
                         searchViewModel.openOrganization(orgId)
                         navController.navigate(Routes.ORGANIZATION_DETAIL)
-                    }
+                    },
+                    onNaturalLanguageQueryChange = searchViewModel::onNaturalLanguageQueryChange,
+                    onApplyNaturalLanguageSearch = searchViewModel::applyNaturalLanguageSearch
                 )
             }
 
@@ -335,7 +392,9 @@ private fun AuthenticatedShell(
                             }
                         }
                     },
-                    onBack = { navController.popBackStack() }
+                    onBack = { navController.popBackStack() },
+                    onQuickFillPromptChange = requestsViewModel::onQuickFillPromptChange,
+                    onExtractWithJyoti = requestsViewModel::extractQuickFillWithJyoti
                 )
             }
 
@@ -418,6 +477,53 @@ private fun AuthenticatedShell(
                     onSaveDonorInfo = profileViewModel::saveDonorRegistration,
                     onOpenDonorHistory = { navController.navigate(Routes.DONOR_HUB) },
                     onLogout = onLogout
+                )
+            }
+
+            composable(Routes.JYOTI) {
+                JyotiScreen(
+                    state = jyotiState,
+                    onBack = { navController.popBackStack() },
+                    onLanguageSelected = jyotiViewModel::onLanguageSelected,
+                    onInputChange = jyotiViewModel::onInputChange,
+                    onSendMessage = jyotiViewModel::sendMessage,
+                    onQuickPromptClick = jyotiViewModel::sendQuickPrompt,
+                    onClearChat = jyotiViewModel::clearConversation,
+                    onNavigate = { target ->
+                        when (target) {
+                            is JyotiNavigationTarget.Search -> {
+                                searchViewModel.applyFilters(target.bloodGroup, target.locationQuery)
+                                navController.navigate(Routes.SEARCH) {
+                                    popUpTo(navController.graph.findStartDestination().id) {
+                                        saveState = true
+                                    }
+                                    launchSingleTop = true
+                                    restoreState = true
+                                }
+                            }
+                            is JyotiNavigationTarget.CreateRequest -> {
+                                target.prefill?.let { requestsViewModel.prefillFromExtracted(it) }
+                                navController.navigate(Routes.CREATE_REQUEST)
+                            }
+                            is JyotiNavigationTarget.Community -> {
+                                communityViewModel.selectTab(CommunityTab.CAMPS)
+                                if (target.cityQuery.isNotBlank()) {
+                                    communityViewModel.onLocationQueryChange(target.cityQuery)
+                                }
+                                navController.navigate(Routes.COMMUNITY) {
+                                    popUpTo(navController.graph.findStartDestination().id) {
+                                        saveState = true
+                                    }
+                                    launchSingleTop = true
+                                    restoreState = true
+                                }
+                            }
+                            JyotiNavigationTarget.DonorHub -> navController.navigate(Routes.DONOR_HUB)
+                            JyotiNavigationTarget.Requests -> navController.navigate(Routes.REQUESTS)
+                            JyotiNavigationTarget.Notifications -> navController.navigate(Routes.NOTIFICATIONS)
+                            JyotiNavigationTarget.Profile -> navController.navigate(Routes.PROFILE)
+                        }
+                    }
                 )
             }
         }
