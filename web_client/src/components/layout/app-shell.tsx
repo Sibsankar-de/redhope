@@ -15,6 +15,7 @@ import {
   Megaphone,
   Menu,
   ShieldCheck,
+  Sparkles,
   UserCog,
   UserPlus,
   Users,
@@ -35,6 +36,7 @@ interface NavItem {
 
 const NAV_ITEMS: NavItem[] = [
   { href: "/", label: "Dashboard", icon: Activity },
+  { href: "/assistant", label: "Jyoti AI", icon: Sparkles },
   { href: "/inventory", label: "Blood Inventory", icon: Droplets },
   { href: "/requests", label: "Blood Requests", icon: ClipboardList },
   { href: "/donors", label: "Donors & Donations", icon: Users },

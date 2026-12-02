@@ -1,5 +1,6 @@
 import type {
   AdminRepository,
+  AiAssistantRepository,
   AuthRepository,
   BloodRequestRepository,
   CampRepository,
@@ -12,6 +13,7 @@ import type {
   StaffRepository,
 } from "@/domain/repositories";
 import type {
+  AiOperationalSnapshot,
   AuthSession,
   AuthUser,
   BloodGroup,
@@ -38,6 +40,14 @@ import type {
   VerificationStatus,
 } from "@/domain/types";
 import { localPhase2Store } from "@/lib/data/phase2-store";
+import { createLocalAiStore } from "@/lib/data/phase3-ai-store";
+import {
+  mapBackendInsightsToResponse,
+  mapBackendQueryToMessage,
+  type BackendOrgInventoryInsightsResponse,
+  type BackendOrgOperationalSummaryResponse,
+  type BackendOrgQueryResponse,
+} from "./ai-mapper";
 import { ApiError, fetchJson } from "./client";
 
 function buildQuery(params: Record<string, string | undefined>): string {
@@ -247,7 +257,7 @@ export const adminRepository: AdminRepository = {
 
 async function withLocalFallback<T>(
   remote: () => Promise<T>,
-  fallback: () => T,
+  fallback: () => T | Promise<T>,
 ): Promise<T> {
   try {
     return await remote();
@@ -259,7 +269,7 @@ async function withLocalFallback<T>(
       (err instanceof ApiError && (err.status === 404 || err.status === 501)) ||
       !(err instanceof ApiError)
     ) {
-      return fallback();
+      return await fallback();
     }
     throw err;
   }
@@ -525,5 +535,85 @@ export const staffRepository: StaffRepository = {
         ),
       () => localPhase2Store.updateRolePermissions(role, permissions),
     );
+  },
+};
+
+async function loadOperationalSnapshot(): Promise<AiOperationalSnapshot> {
+  const [invRes, historyRes, reqRes, donorsRes, donationsRes, campsRes, campaignsRes] =
+    await Promise.all([
+      inventoryRepository.getMyInventory(),
+      inventoryRepository.listHistory(),
+      bloodRequestRepository.listRequests(),
+      donorRepository.listDonors(),
+      donationRecordRepository.listDonations(),
+      campRepository.listCamps(),
+      campaignRepository.listCampaigns(),
+    ]);
+
+  return {
+    organizationName: invRes.organization.name,
+    inventory: invRes.items,
+    inventoryHistory: historyRes.items,
+    requests: reqRes.items,
+    donors: donorsRes.items,
+    donations: donationsRes.items,
+    camps: campsRes.items,
+    campaigns: campaignsRes.items,
+  };
+}
+
+const localAiStore = createLocalAiStore({
+  loadSnapshot: loadOperationalSnapshot,
+});
+
+export const aiAssistantRepository: AiAssistantRepository = {
+  getOperationalInsights() {
+    return withLocalFallback(
+      async () => {
+        const [inv, ops] = await Promise.all([
+          fetchJson<BackendOrgInventoryInsightsResponse>(
+            "/api/v1/ai/organization/insights/inventory",
+          ),
+          fetchJson<BackendOrgOperationalSummaryResponse>(
+            "/api/v1/ai/organization/insights/summary",
+          ),
+        ]);
+        return mapBackendInsightsToResponse(inv, ops);
+      },
+      () => localAiStore.getOperationalInsights(),
+    );
+  },
+
+  askJyoti(query: string) {
+    return withLocalFallback(
+      async () => {
+        const conversationId = localAiStore.getConversationId();
+        const res = await fetchJson<BackendOrgQueryResponse>(
+          "/api/v1/ai/organization/query",
+          {
+            method: "POST",
+            body: JSON.stringify({
+              query,
+              ...(conversationId ? { conversationId } : {}),
+            }),
+          },
+        );
+        if (res.conversationId) {
+          localAiStore.setConversationId(res.conversationId);
+        }
+        const message = mapBackendQueryToMessage(res);
+        localAiStore.appendExchange(query, message);
+        return message;
+      },
+      () => localAiStore.askJyoti(query),
+    );
+  },
+
+  async getConversationHistory() {
+    return localAiStore.getConversationHistory();
+  },
+
+  async clearConversationHistory() {
+    localAiStore.clearConversationHistory();
   },
 };

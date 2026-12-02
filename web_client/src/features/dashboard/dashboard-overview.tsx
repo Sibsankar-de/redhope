@@ -30,6 +30,7 @@ import {
   donationRecordRepository,
   organizationRepository,
 } from "@/lib/api/repositories";
+import { JyotiDashboardBrief } from "@/features/assistant/jyoti-dashboard-brief";
 
 export function DashboardOverview() {
   const [dashboard, setDashboard] = React.useState<OrganizationDashboard | null>(
@@ -317,6 +318,8 @@ export function DashboardOverview() {
           </CardContent>
         </Card>
       </div>
+
+      <JyotiDashboardBrief />
     </div>
   );
 }

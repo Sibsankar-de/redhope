@@ -1,4 +1,6 @@
 import type {
+  AiInsightsResponse,
+  AiMessage,
   AuthSession,
   AuthUser,
   BloodGroup,
@@ -176,4 +178,11 @@ export interface StaffRepository {
     role: StaffRole,
     permissions: PermissionKey[],
   ): Promise<RolePermissionMatrix>;
+}
+
+export interface AiAssistantRepository {
+  getOperationalInsights(): Promise<AiInsightsResponse>;
+  askJyoti(query: string): Promise<AiMessage>;
+  getConversationHistory(): Promise<AiMessage[]>;
+  clearConversationHistory(): Promise<void>;
 }

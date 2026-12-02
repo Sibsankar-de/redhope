@@ -492,3 +492,96 @@ export interface UpdateStaffInput {
 }
 
 export type RolePermissionMatrix = Record<StaffRole, PermissionKey[]>;
+
+export type AiQueryCategory =
+  | "INVENTORY"
+  | "SHORTAGE"
+  | "EXPIRY"
+  | "REQUESTS"
+  | "DONATIONS"
+  | "CAMPS"
+  | "WORKFLOW"
+  | "GENERAL";
+
+export type AiInsightSeverity = "OK" | "INFO" | "WARN" | "CRITICAL";
+
+export interface AiWorkflowShortcut {
+  label: string;
+  href: string;
+  description?: string;
+}
+
+export interface AiInsight {
+  id: string;
+  category: AiQueryCategory;
+  title: string;
+  summary: string;
+  severity: AiInsightSeverity;
+  metricLabel: string;
+  metricValue: string;
+  recommendedAction: string;
+  actionHref: string;
+  actionLabel: string;
+}
+
+export type AiStructuredBlock =
+  | {
+      type: "metrics";
+      title: string;
+      items: Array<{
+        label: string;
+        value: string;
+        tone?: AiInsightSeverity;
+      }>;
+    }
+  | {
+      type: "table";
+      title: string;
+      headers: string[];
+      rows: string[][];
+    }
+  | {
+      type: "workflow_links";
+      title: string;
+      links: AiWorkflowShortcut[];
+    };
+
+export interface AiMessage {
+  id: string;
+  role: "USER" | "ASSISTANT";
+  content: string;
+  category: AiQueryCategory;
+  timestamp: string;
+  blocks?: AiStructuredBlock[];
+  disclaimer?: string;
+}
+
+export interface AiOperationalSnapshot {
+  organizationName: string;
+  inventory: BloodInventoryItem[];
+  inventoryHistory: InventoryHistoryEntry[];
+  requests: BloodRequest[];
+  donors: Donor[];
+  donations: DonationRecord[];
+  camps: DonationCamp[];
+  campaigns: Campaign[];
+}
+
+export interface AiSnapshotSummary {
+  organizationName: string;
+  totalUnitsAvailable: number;
+  criticalOrOutGroups: BloodGroup[];
+  lowGroups: BloodGroup[];
+  expiryWatchGroups: BloodGroup[];
+  openRequestsCount: number;
+  urgentRequestsCount: number;
+  eligibleDonorsCount: number;
+  upcomingCampsCount: number;
+  recentDonationsCount: number;
+  generatedAt: string;
+}
+
+export interface AiInsightsResponse {
+  insights: AiInsight[];
+  summary: AiSnapshotSummary;
+}
