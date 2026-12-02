@@ -268,3 +268,227 @@ export interface PaginatedResponse<T> {
   page: number;
   limit: number;
 }
+
+export type DonorCoordinationStatus =
+  | "INVITED"
+  | "CONFIRMED"
+  | "COMPLETED"
+  | "DECLINED";
+
+export interface DonorCoordination {
+  id: string;
+  requestId: string;
+  donorId: string;
+  donorName: string;
+  donorBloodGroup: BloodGroup;
+  donorPhone: string | null;
+  donorCity: string | null;
+  status: DonorCoordinationStatus;
+  notes: string | null;
+  invitedAt: string;
+  updatedAt: string;
+}
+
+export type CoordinationAuthorRole = "ORGANIZATION" | "COORDINATOR" | "REQUESTER";
+
+export interface RequestCoordinationNote {
+  id: string;
+  requestId: string;
+  authorName: string;
+  authorRole: CoordinationAuthorRole;
+  message: string;
+  createdAt: string;
+}
+
+export type DonationType =
+  | "WHOLE_BLOOD"
+  | "PLATELETS"
+  | "PLASMA"
+  | "DOUBLE_RED";
+
+export interface DonationRecord {
+  id: string;
+  organizationId: string;
+  donorId: string | null;
+  donorName: string;
+  bloodGroup: BloodGroup;
+  donationType: DonationType;
+  units: number;
+  donationDate: string;
+  campId: string | null;
+  campTitle: string | null;
+  requestId: string | null;
+  verifiedBy: string;
+  notes: string | null;
+  createdAt: string;
+}
+
+export interface CreateDonationRecordInput {
+  donorId?: string | null;
+  donorName: string;
+  bloodGroup: BloodGroup;
+  donationType: DonationType;
+  units: number;
+  donationDate: string;
+  campId?: string | null;
+  campTitle?: string | null;
+  requestId?: string | null;
+  verifiedBy: string;
+  notes?: string;
+}
+
+export type CampStatus =
+  | "DRAFT"
+  | "UPCOMING"
+  | "ONGOING"
+  | "COMPLETED"
+  | "CANCELLED";
+
+export interface DonationCamp {
+  id: string;
+  organizationId: string;
+  title: string;
+  description: string | null;
+  venue: string;
+  address: string;
+  city: string;
+  state: string;
+  startDate: string;
+  endDate: string;
+  targetUnits: number;
+  capacity: number;
+  status: CampStatus;
+  registeredCount: number;
+  collectedUnits: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateCampInput {
+  title: string;
+  description?: string;
+  venue: string;
+  address: string;
+  city: string;
+  state: string;
+  startDate: string;
+  endDate: string;
+  targetUnits: number;
+  capacity: number;
+  status?: CampStatus;
+}
+
+export type UpdateCampInput = Partial<CreateCampInput>;
+
+export type CampRegistrationStatus =
+  | "REGISTERED"
+  | "CHECKED_IN"
+  | "DONATED"
+  | "CANCELLED"
+  | "NO_SHOW";
+
+export interface CampRegistration {
+  id: string;
+  campId: string;
+  donorId: string | null;
+  donorName: string;
+  bloodGroup: BloodGroup;
+  phone: string;
+  email: string | null;
+  status: CampRegistrationStatus;
+  unitsDonated: number;
+  checkedInAt: string | null;
+  notes: string | null;
+  createdAt: string;
+}
+
+export interface CreateCampRegistrationInput {
+  campId: string;
+  donorId?: string | null;
+  donorName: string;
+  bloodGroup: BloodGroup;
+  phone: string;
+  email?: string;
+  notes?: string;
+}
+
+export type CampaignStatus = "PLANNED" | "ACTIVE" | "PAUSED" | "COMPLETED";
+
+export interface Campaign {
+  id: string;
+  organizationId: string;
+  title: string;
+  summary: string;
+  targetBloodGroups: BloodGroup[];
+  targetUnits: number;
+  achievedUnits: number;
+  city: string;
+  state: string;
+  startDate: string;
+  endDate: string;
+  status: CampaignStatus;
+  channels: string[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateCampaignInput {
+  title: string;
+  summary: string;
+  targetBloodGroups: BloodGroup[];
+  targetUnits: number;
+  city: string;
+  state: string;
+  startDate: string;
+  endDate: string;
+  status?: CampaignStatus;
+  channels: string[];
+}
+
+export type UpdateCampaignInput = Partial<CreateCampaignInput> & {
+  achievedUnits?: number;
+};
+
+export type StaffRole =
+  | "ORG_ADMIN"
+  | "COORDINATOR"
+  | "INVENTORY_MANAGER"
+  | "CAMP_MANAGER"
+  | "STAFF_VIEWER";
+
+export type PermissionKey =
+  | "manage_inventory"
+  | "manage_requests"
+  | "coordinate_donors"
+  | "manage_donations"
+  | "manage_camps"
+  | "manage_campaigns"
+  | "manage_staff"
+  | "view_reports"
+  | "manage_profile";
+
+export interface StaffMember {
+  id: string;
+  organizationId: string;
+  name: string;
+  email: string;
+  phone: string | null;
+  role: StaffRole;
+  isActive: boolean;
+  lastActiveAt: string | null;
+  createdAt: string;
+}
+
+export interface CreateStaffInput {
+  name: string;
+  email: string;
+  phone?: string;
+  role: StaffRole;
+}
+
+export interface UpdateStaffInput {
+  role?: StaffRole;
+  isActive?: boolean;
+}
+
+export type RolePermissionMatrix = Record<StaffRole, PermissionKey[]>;

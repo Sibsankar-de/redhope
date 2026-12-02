@@ -1,5 +1,6 @@
 package com.redhope.app.ui.feature.notifications
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -21,6 +23,7 @@ import com.redhope.app.ui.components.BadgeTone
 import com.redhope.app.ui.components.RedHopeCard
 import com.redhope.app.ui.components.RedHopeEmptyState
 import com.redhope.app.ui.components.RedHopeScreenHeader
+import com.redhope.app.ui.components.RedHopeSelectableChip
 import com.redhope.app.ui.components.RedHopeStatusBadge
 import com.redhope.app.ui.components.RedHopeTextButton
 import com.redhope.app.ui.theme.RedHopeSpacing
@@ -28,11 +31,19 @@ import com.redhope.app.ui.theme.RedHopeSpacing
 @Composable
 fun NotificationsScreen(
     notifications: List<AppNotification>,
+    selectedCategory: NotificationCategory?,
+    onSelectCategory: (NotificationCategory?) -> Unit,
     onNotificationClick: (AppNotification) -> Unit,
     onMarkAllRead: () -> Unit,
+    onOpenPreferences: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val unreadCount = notifications.count { !it.isRead }
+    val filtered = if (selectedCategory == null) {
+        notifications
+    } else {
+        notifications.filter { it.category == selectedCategory }
+    }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -43,29 +54,60 @@ fun NotificationsScreen(
             RedHopeScreenHeader(
                 title = "Alerts",
                 subtitle = if (unreadCount > 0) "$unreadCount unread notification(s)" else "All caught up",
-                trailingAction = if (unreadCount > 0) {
-                    {
+                trailingAction = {
+                    Row(horizontalArrangement = Arrangement.spacedBy(RedHopeSpacing.xs)) {
+                        if (unreadCount > 0) {
+                            RedHopeTextButton(
+                                text = "Mark all read",
+                                onClick = onMarkAllRead
+                            )
+                        }
                         RedHopeTextButton(
-                            text = "Mark all read",
-                            onClick = onMarkAllRead
+                            text = "Preferences",
+                            onClick = onOpenPreferences
                         )
                     }
-                } else {
-                    null
                 }
             )
         }
 
-        if (notifications.isEmpty()) {
+        item {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(RedHopeSpacing.xs)
+            ) {
+                RedHopeSelectableChip(
+                    label = "All",
+                    selected = selectedCategory == null,
+                    onClick = { onSelectCategory(null) }
+                )
+                listOf(
+                    NotificationCategory.DONOR_REQUEST,
+                    NotificationCategory.REQUEST_UPDATE,
+                    NotificationCategory.CAMP_REMINDER,
+                    NotificationCategory.DONATION_REMINDER
+                ).forEach { category ->
+                    RedHopeSelectableChip(
+                        label = category.displayName,
+                        selected = selectedCategory == category,
+                        onClick = { onSelectCategory(category) }
+                    )
+                }
+            }
+        }
+
+        if (filtered.isEmpty()) {
             item {
                 RedHopeEmptyState(
                     title = "No notifications",
-                    message = "Updates on your blood requests and nearby availability will appear here."
+                    message = "Updates on your blood requests, donor alerts, and reminders will appear here."
                 )
             }
         } else {
             items(
-                items = notifications,
+                items = filtered,
                 key = { it.id }
             ) { notification ->
                 NotificationCard(
@@ -133,7 +175,11 @@ private fun NotificationCard(
 }
 
 private fun NotificationCategory.toBadgeTone(): BadgeTone = when (this) {
+    NotificationCategory.DONOR_REQUEST -> BadgeTone.PRIMARY
     NotificationCategory.REQUEST_UPDATE -> BadgeTone.INFO
     NotificationCategory.AVAILABILITY_ALERT -> BadgeTone.WARNING
+    NotificationCategory.CAMP_REMINDER -> BadgeTone.SUCCESS
+    NotificationCategory.DONATION_REMINDER -> BadgeTone.SUCCESS
+    NotificationCategory.CAMPAIGN -> BadgeTone.INFO
     NotificationCategory.SYSTEM -> BadgeTone.NEUTRAL
 }

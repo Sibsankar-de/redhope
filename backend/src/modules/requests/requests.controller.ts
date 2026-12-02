@@ -7,25 +7,47 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
-import { CurrentUser, Roles } from '../../common/auth/auth.decorators.js';
+import {
+  CurrentUser,
+  Public,
+  Roles,
+} from '../../common/auth/auth.decorators.js';
 import type { AuthenticatedUser } from '../../common/auth/auth.types.js';
-import { idParamSchema } from '../../common/schemas/common.schemas.js';
+import {
+  idParamSchema,
+  paginationQuerySchema,
+  type PaginationQuery,
+} from '../../common/schemas/common.schemas.js';
 import { UserRole } from '../../generated/prisma/client.js';
+import { RequestsCoordinationService } from './requests-coordination.service.js';
 import { RequestsService } from './requests.service.js';
 import {
+  createRequestMessageSchema,
   createRequestSchema,
+  createRequestUpdateSchema,
+  distributeRequestSchema,
+  donorRespondSchema,
   listMyRequestsQuerySchema,
   listRequestsQuerySchema,
   respondToRequestSchema,
+  updateFulfilmentSchema,
   type CreateRequestDto,
+  type CreateRequestMessageDto,
+  type CreateRequestUpdateDto,
+  type DistributeRequestDto,
+  type DonorRespondDto,
   type ListMyRequestsQuery,
   type ListRequestsQuery,
   type RespondToRequestDto,
+  type UpdateFulfilmentDto,
 } from './schemas/requests.schemas.js';
 
 @Controller('api/v1/requests')
 export class RequestsController {
-  constructor(private readonly requestsService: RequestsService) {}
+  constructor(
+    private readonly requestsService: RequestsService,
+    private readonly coordinationService: RequestsCoordinationService,
+  ) {}
 
   @Post()
   createRequest(
@@ -43,12 +65,36 @@ export class RequestsController {
     return this.requestsService.listMyRequests(user.id, query);
   }
 
+  @Get('nearby')
+  discoverNearbyRequests(
+    @Query({ schema: listRequestsQuerySchema }) query: ListRequestsQuery,
+  ) {
+    return this.requestsService.discoverNearbyRequests(query);
+  }
+
+  @Get('donor/matched')
+  listDonorMatchedRequests(
+    @CurrentUser() user: AuthenticatedUser,
+    @Query({ schema: paginationQuerySchema }) query: PaginationQuery,
+  ) {
+    return this.coordinationService.listDonorMatchedRequests(user.id, query);
+  }
+
+  @Public()
+  @Get('share/:shareCode')
+  getShareableRequest(
+    @Param('shareCode', { schema: idParamSchema }) shareCode: string,
+  ) {
+    return this.coordinationService.getShareableRequest(shareCode);
+  }
+
   @Roles(UserRole.ORGANIZATION, UserRole.ADMIN)
   @Get()
   listRequests(
+    @CurrentUser() actor: AuthenticatedUser,
     @Query({ schema: listRequestsQuerySchema }) query: ListRequestsQuery,
   ) {
-    return this.requestsService.listRequests(query);
+    return this.requestsService.listRequests(query, actor);
   }
 
   @Get(':id')
@@ -75,5 +121,75 @@ export class RequestsController {
     @Body({ schema: respondToRequestSchema }) dto: RespondToRequestDto,
   ) {
     return this.requestsService.respondToRequest(user.id, id, dto);
+  }
+
+  @Roles(UserRole.ORGANIZATION, UserRole.ADMIN)
+  @Post(':id/distribute')
+  distributeRequest(
+    @Param('id', { schema: idParamSchema }) id: string,
+    @Body({ schema: distributeRequestSchema }) dto: DistributeRequestDto,
+  ) {
+    return this.coordinationService.distributeRequest(id, dto);
+  }
+
+  @Roles(UserRole.ORGANIZATION, UserRole.ADMIN)
+  @Get(':id/matching-donors')
+  findMatchingDonors(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('id', { schema: idParamSchema }) id: string,
+  ) {
+    return this.coordinationService.findMatchingDonors(actor, id);
+  }
+
+  @Post(':id/donor-respond')
+  donorRespond(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', { schema: idParamSchema }) id: string,
+    @Body({ schema: donorRespondSchema }) dto: DonorRespondDto,
+  ) {
+    return this.coordinationService.donorRespondToRequest(user.id, id, dto);
+  }
+
+  @Get(':id/updates')
+  listUpdates(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('id', { schema: idParamSchema }) id: string,
+  ) {
+    return this.coordinationService.listUpdates(actor, id);
+  }
+
+  @Post(':id/updates')
+  addUpdate(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('id', { schema: idParamSchema }) id: string,
+    @Body({ schema: createRequestUpdateSchema }) dto: CreateRequestUpdateDto,
+  ) {
+    return this.coordinationService.addUpdate(actor, id, dto);
+  }
+
+  @Get(':id/messages')
+  listMessages(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('id', { schema: idParamSchema }) id: string,
+  ) {
+    return this.coordinationService.listMessages(actor, id);
+  }
+
+  @Post(':id/messages')
+  sendMessage(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('id', { schema: idParamSchema }) id: string,
+    @Body({ schema: createRequestMessageSchema }) dto: CreateRequestMessageDto,
+  ) {
+    return this.coordinationService.sendMessage(actor, id, dto);
+  }
+
+  @Patch(':id/fulfilment')
+  updateFulfilment(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('id', { schema: idParamSchema }) id: string,
+    @Body({ schema: updateFulfilmentSchema }) dto: UpdateFulfilmentDto,
+  ) {
+    return this.coordinationService.updateFulfilment(actor, id, dto);
   }
 }

@@ -1,16 +1,32 @@
-import { Controller, Get, Param, Patch, Query } from '@nestjs/common';
+import { Body, Controller, Get, Param, Patch, Query } from '@nestjs/common';
 import { CurrentUser } from '../../common/auth/auth.decorators.js';
 import type { AuthenticatedUser } from '../../common/auth/auth.types.js';
 import { idParamSchema } from '../../common/schemas/common.schemas.js';
 import { NotificationsService } from './notifications.service.js';
 import {
   listNotificationsQuerySchema,
+  updateNotificationPreferencesSchema,
   type ListNotificationsQuery,
+  type UpdateNotificationPreferencesDto,
 } from './schemas/notifications.schemas.js';
 
 @Controller('api/v1/notifications')
 export class NotificationsController {
   constructor(private readonly notificationsService: NotificationsService) {}
+
+  @Get('preferences')
+  getPreferences(@CurrentUser() user: AuthenticatedUser) {
+    return this.notificationsService.getPreferences(user.id);
+  }
+
+  @Patch('preferences')
+  updatePreferences(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body({ schema: updateNotificationPreferencesSchema })
+    dto: UpdateNotificationPreferencesDto,
+  ) {
+    return this.notificationsService.updatePreferences(user.id, dto);
+  }
 
   @Get()
   list(

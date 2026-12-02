@@ -5,7 +5,9 @@ import com.redhope.app.domain.model.BloodGroup
 import com.redhope.app.domain.model.BloodRequest
 import com.redhope.app.domain.model.CreateBloodRequestInput
 import com.redhope.app.domain.model.DonorRegistration
+import com.redhope.app.domain.model.DonorResponseStatus
 import com.redhope.app.domain.model.NotificationCategory
+import com.redhope.app.domain.model.NotificationPreferences
 import com.redhope.app.domain.model.Organization
 import com.redhope.app.domain.model.OrganizationType
 import com.redhope.app.domain.model.RequestStatus
@@ -107,7 +109,13 @@ class ViewModelsTest {
         private val _requests = MutableStateFlow<List<BloodRequest>>(emptyList())
         override val requests: StateFlow<List<BloodRequest>> = _requests
 
+        private val _nearbyRequests = MutableStateFlow<List<BloodRequest>>(emptyList())
+        override val nearbyRequests: StateFlow<List<BloodRequest>> = _nearbyRequests
+
         override suspend fun refreshRequests(): Result<Unit> = Result.success(Unit)
+
+        override suspend fun refreshNearbyRequests(bloodGroup: BloodGroup?, locationQuery: String): Result<Unit> =
+            Result.success(Unit)
 
         override suspend fun createRequest(input: CreateBloodRequestInput): Result<BloodRequest> {
             val created = BloodRequest(
@@ -134,6 +142,20 @@ class ViewModelsTest {
             _requests.value = _requests.value.map { if (it.id == requestId) updated else it }
             return Result.success(updated)
         }
+
+        override suspend fun respondToRequest(
+            requestId: String,
+            status: DonorResponseStatus,
+            unitsCommitted: Int,
+            message: String
+        ): Result<BloodRequest> = Result.failure(UnsupportedOperationException())
+
+        override suspend fun addProgressUpdate(
+            requestId: String,
+            title: String,
+            description: String,
+            newStatus: RequestStatus?
+        ): Result<BloodRequest> = Result.failure(UnsupportedOperationException())
     }
 
     private class FakeNotificationRepo : NotificationRepository {
@@ -142,6 +164,9 @@ class ViewModelsTest {
         )
         override val notifications: StateFlow<List<AppNotification>> = _notifications
 
+        private val _preferences = MutableStateFlow(NotificationPreferences())
+        override val preferences: StateFlow<NotificationPreferences> = _preferences
+
         override suspend fun refreshNotifications(): Result<Unit> = Result.success(Unit)
         override suspend fun markAsRead(notificationId: String) {
             _notifications.value = _notifications.value.map { if (it.id == notificationId) it.copy(isRead = true) else it }
@@ -149,6 +174,16 @@ class ViewModelsTest {
         override suspend fun markAllAsRead() {
             _notifications.value = _notifications.value.map { it.copy(isRead = true) }
         }
+        override suspend fun updatePreferences(preferences: NotificationPreferences): Result<NotificationPreferences> {
+            _preferences.value = preferences
+            return Result.success(preferences)
+        }
+        override suspend fun recordLocalReminder(
+            title: String,
+            message: String,
+            category: NotificationCategory,
+            relatedRequestId: String?
+        ) = Unit
     }
 
     @Test

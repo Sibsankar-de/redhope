@@ -6,11 +6,14 @@ import com.redhope.app.domain.model.BloodAvailability
 import com.redhope.app.domain.model.BloodGroup
 import com.redhope.app.domain.model.BloodRequest
 import com.redhope.app.domain.model.DonorRegistration
+import com.redhope.app.domain.model.DonorResponseStatus
 import com.redhope.app.domain.model.NotificationCategory
 import com.redhope.app.domain.model.Organization
 import com.redhope.app.domain.model.OrganizationType
+import com.redhope.app.domain.model.RequestResponder
 import com.redhope.app.domain.model.RequestStatus
 import com.redhope.app.domain.model.RequestUrgency
+import com.redhope.app.domain.model.ResponderType
 import com.redhope.app.domain.model.UserProfile
 import kotlinx.serialization.Serializable
 
@@ -173,6 +176,7 @@ data class BloodRequestDto(
     val patientName: String,
     val bloodGroup: String,
     val unitsRequired: Int,
+    val unitsFulfilled: Int? = null,
     val urgency: String,
     val status: String,
     val hospitalName: String? = null,
@@ -182,6 +186,7 @@ data class BloodRequestDto(
     val contactPhone: String = "",
     val notes: String? = null,
     val createdAt: String = "",
+    val distanceKm: Double? = null,
     val responses: List<BloodRequestResponseDto> = emptyList()
 )
 
@@ -278,6 +283,26 @@ fun BloodRequestDto.toDomain(): BloodRequest {
         it.status == "ACCEPTED" || it.status == "PARTIALLY_FULFILLED" || it.status == "FULFILLED"
     }?.organization?.name
 
+    val orgResponders = responses.mapNotNull { resp ->
+        val orgName = resp.organization?.name ?: return@mapNotNull null
+        RequestResponder(
+            id = resp.id,
+            responderName = orgName,
+            responderType = ResponderType.ORGANIZATION,
+            status = when (resp.status.uppercase()) {
+                "FULFILLED" -> DonorResponseStatus.COMPLETED
+                "REJECTED", "DECLINED" -> DonorResponseStatus.DECLINED
+                else -> DonorResponseStatus.ACCEPTED
+            },
+            unitsCommitted = resp.unitsOffered,
+            message = "Organization response: ${resp.status.lowercase().replace('_', ' ')}",
+            contactPhone = contactPhone,
+            respondedAtLabel = createdAt.take(10).ifBlank { "Recent" }
+        )
+    }
+
+    val resolvedFulfilled = unitsFulfilled ?: responses.sumOf { it.unitsOffered }.coerceAtMost(unitsRequired)
+
     return BloodRequest(
         id = id,
         patientName = patientName,
@@ -292,7 +317,10 @@ fun BloodRequestDto.toDomain(): BloodRequest {
         notes = notes.orEmpty(),
         status = RequestStatus.fromApiValue(status),
         createdAtLabel = createdAt.take(10).ifBlank { "Recent" },
-        matchedOrganizationName = matchedOrg
+        matchedOrganizationName = matchedOrg,
+        unitsFulfilled = resolvedFulfilled,
+        distanceKm = distanceKm,
+        responders = orgResponders
     )
 }
 

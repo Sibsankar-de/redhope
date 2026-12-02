@@ -19,9 +19,59 @@ model Donor {
   createdAt        DateTime   @default(now())
   updatedAt        DateTime   @updatedAt
 
-  user         User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
-  managedByOrg Organization? @relation(fields: [managedByOrgId], references: [id], onDelete: SetNull)
+  user              User?                  @relation(fields: [userId], references: [id], onDelete: SetNull)
+  managedByOrg      Organization?          @relation(fields: [managedByOrgId], references: [id], onDelete: SetNull)
+  donationRecords   DonationRecord[]
+  milestones        DonorMilestone[]
+  requestResponses  DonorRequestResponse[]
+  campRegistrations CampRegistration[]
 
   @@index([bloodGroup, isAvailable])
   @@index([managedByOrgId])
+}
+
+enum MilestoneTier {
+  FIRST_DROP
+  LIFESAVER_BRONZE
+  LIFESAVER_SILVER
+  LIFESAVER_GOLD
+  HERO_PLATINUM
+}
+
+model DonationRecord {
+  id             String     @id @default(cuid())
+  donorId        String
+  organizationId String?
+  requestId      String?
+  campId         String?
+  bloodGroup     BloodGroup
+  unitsDonated   Int        @default(1)
+  donationDate   DateTime   @default(now())
+  notes          String?
+  verifiedByOrg  Boolean    @default(false)
+  recordedById   String?
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+
+  donor        Donor         @relation(fields: [donorId], references: [id], onDelete: Cascade)
+  organization Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  request      BloodRequest? @relation(fields: [requestId], references: [id], onDelete: SetNull)
+  camp         DonationCamp? @relation(fields: [campId], references: [id], onDelete: SetNull)
+  recordedBy   User?         @relation(fields: [recordedById], references: [id], onDelete: SetNull)
+
+  @@index([donorId, donationDate])
+  @@index([organizationId, donationDate])
+}
+
+model DonorMilestone {
+  id          String        @id @default(cuid())
+  donorId     String
+  tier        MilestoneTier
+  title       String
+  description String
+  achievedAt  DateTime      @default(now())
+
+  donor Donor @relation(fields: [donorId], references: [id], onDelete: Cascade)
+
+  @@unique([donorId, tier])
 }

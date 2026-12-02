@@ -6,15 +6,37 @@ import type {
   BloodRequest,
   BloodRequestResponse,
   BloodRequestStatus,
+  CampRegistration,
+  CampRegistrationStatus,
+  CampStatus,
+  Campaign,
+  CampaignStatus,
+  CreateCampInput,
+  CreateCampRegistrationInput,
+  CreateCampaignInput,
+  CreateDonationRecordInput,
   CreateDonorInput,
+  CreateStaffInput,
+  DonationCamp,
+  DonationRecord,
   Donor,
+  DonorCoordination,
+  DonorCoordinationStatus,
   InventoryHistoryEntry,
   OrganizationDashboard,
   OrganizationProfile,
   OrganizationRegistrationInput,
   PaginatedResponse,
+  PermissionKey,
+  RequestCoordinationNote,
   ResponseStatus,
+  RolePermissionMatrix,
+  StaffMember,
+  StaffRole,
+  UpdateCampInput,
+  UpdateCampaignInput,
   UpdateOrganizationInput,
+  UpdateStaffInput,
   VerificationStatus,
 } from "./types";
 
@@ -91,4 +113,67 @@ export interface AdminRepository {
   ): Promise<OrganizationProfile>;
   listUsers(): Promise<PaginatedResponse<AuthUser>>;
   updateUserStatus(userId: string, isActive: boolean): Promise<AuthUser>;
+}
+
+export interface RequestCoordinationRepository {
+  listDonorCoordinations(requestId: string): Promise<DonorCoordination[]>;
+  assignDonorToRequest(input: {
+    requestId: string;
+    donor: Donor;
+    notes?: string;
+  }): Promise<DonorCoordination>;
+  updateDonorCoordinationStatus(
+    id: string,
+    status: DonorCoordinationStatus,
+    notes?: string,
+  ): Promise<DonorCoordination>;
+  listCoordinationNotes(requestId: string): Promise<RequestCoordinationNote[]>;
+  addCoordinationNote(
+    requestId: string,
+    authorName: string,
+    message: string,
+  ): Promise<RequestCoordinationNote>;
+}
+
+export interface DonationRecordRepository {
+  listDonations(params?: {
+    bloodGroup?: BloodGroup;
+    q?: string;
+  }): Promise<PaginatedResponse<DonationRecord>>;
+  createDonation(input: CreateDonationRecordInput): Promise<DonationRecord>;
+}
+
+export interface CampRepository {
+  listCamps(params?: {
+    status?: CampStatus;
+    q?: string;
+  }): Promise<PaginatedResponse<DonationCamp>>;
+  createCamp(input: CreateCampInput): Promise<DonationCamp>;
+  updateCamp(id: string, patch: UpdateCampInput): Promise<DonationCamp>;
+  listRegistrations(campId: string): Promise<CampRegistration[]>;
+  registerForCamp(input: CreateCampRegistrationInput): Promise<CampRegistration>;
+  updateRegistrationStatus(
+    registrationId: string,
+    status: CampRegistrationStatus,
+    unitsDonated?: number,
+  ): Promise<CampRegistration>;
+}
+
+export interface CampaignRepository {
+  listCampaigns(params?: {
+    status?: CampaignStatus;
+  }): Promise<PaginatedResponse<Campaign>>;
+  createCampaign(input: CreateCampaignInput): Promise<Campaign>;
+  updateCampaign(id: string, patch: UpdateCampaignInput): Promise<Campaign>;
+}
+
+export interface StaffRepository {
+  listStaff(): Promise<StaffMember[]>;
+  inviteStaff(input: CreateStaffInput): Promise<StaffMember>;
+  updateStaff(id: string, patch: UpdateStaffInput): Promise<StaffMember>;
+  getRolePermissions(): Promise<RolePermissionMatrix>;
+  updateRolePermissions(
+    role: StaffRole,
+    permissions: PermissionKey[],
+  ): Promise<RolePermissionMatrix>;
 }

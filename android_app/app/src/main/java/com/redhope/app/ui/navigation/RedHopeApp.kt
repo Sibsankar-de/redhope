@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Bloodtype
+import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Search
@@ -33,11 +34,17 @@ import com.redhope.app.ui.components.RedHopeDivider
 import com.redhope.app.ui.feature.auth.AuthViewModel
 import com.redhope.app.ui.feature.auth.LoginScreen
 import com.redhope.app.ui.feature.auth.RegisterScreen
+import com.redhope.app.ui.feature.community.CommunityScreen
+import com.redhope.app.ui.feature.community.CommunityViewModel
+import com.redhope.app.ui.feature.donor.DonorNetworkScreen
+import com.redhope.app.ui.feature.donor.DonorNetworkViewModel
+import com.redhope.app.ui.feature.notifications.NotificationPreferencesScreen
 import com.redhope.app.ui.feature.notifications.NotificationsScreen
 import com.redhope.app.ui.feature.notifications.NotificationsViewModel
 import com.redhope.app.ui.feature.profile.ProfileScreen
 import com.redhope.app.ui.feature.profile.ProfileViewModel
 import com.redhope.app.ui.feature.requests.CreateRequestScreen
+import com.redhope.app.ui.feature.requests.RequestDetailScreen
 import com.redhope.app.ui.feature.requests.RequestsScreen
 import com.redhope.app.ui.feature.requests.RequestsViewModel
 import com.redhope.app.ui.feature.search.OrganizationDetailScreen
@@ -50,8 +57,12 @@ private object Routes {
     const val SEARCH = "search"
     const val ORGANIZATION_DETAIL = "organization_detail"
     const val REQUESTS = "requests"
+    const val REQUEST_DETAIL = "request_detail"
     const val CREATE_REQUEST = "create_request"
+    const val COMMUNITY = "community"
+    const val DONOR_HUB = "donor_hub"
     const val NOTIFICATIONS = "notifications"
+    const val NOTIFICATION_PREFERENCES = "notification_preferences"
     const val PROFILE = "profile"
 }
 
@@ -62,6 +73,7 @@ private enum class TopLevelTab(
 ) {
     SEARCH(Routes.SEARCH, "Search", Icons.Outlined.Search),
     REQUESTS(Routes.REQUESTS, "Requests", Icons.Outlined.Bloodtype),
+    COMMUNITY(Routes.COMMUNITY, "Community", Icons.Outlined.Groups),
     ALERTS(Routes.NOTIFICATIONS, "Alerts", Icons.Outlined.Notifications),
     PROFILE(Routes.PROFILE, "Profile", Icons.Outlined.Person)
 }
@@ -131,14 +143,36 @@ private fun AuthenticatedShell(
     val navController = rememberNavController()
     val searchViewModel = remember(container) { SearchViewModel(container.organizationRepository) }
     val requestsViewModel = remember(container) { RequestsViewModel(container.bloodRequestRepository) }
+    val communityViewModel = remember(container) {
+        CommunityViewModel(container.communityRepository, container.notificationRepository)
+    }
+    val donorNetworkViewModel = remember(container) {
+        DonorNetworkViewModel(
+            container.donorNetworkRepository,
+            container.profileRepository,
+            container.notificationRepository
+        )
+    }
     val notificationsViewModel = remember(container) { NotificationsViewModel(container.notificationRepository) }
     val profileViewModel = remember(container) { ProfileViewModel(container.profileRepository) }
 
     val searchState by searchViewModel.uiState.collectAsState()
     val requests by requestsViewModel.requests.collectAsState()
+    val nearbyRequests by requestsViewModel.nearbyRequests.collectAsState()
+    val requestsFilterState by requestsViewModel.filterState.collectAsState()
+    val selectedRequest by requestsViewModel.selectedRequest.collectAsState()
+    val coordinationState by requestsViewModel.coordinationState.collectAsState()
     val requestsError by requestsViewModel.errorMessage.collectAsState()
     val requestFormState by requestsViewModel.formState.collectAsState()
+    val communityState by communityViewModel.uiState.collectAsState()
+    val camps by communityViewModel.camps.collectAsState()
+    val campaigns by communityViewModel.campaigns.collectAsState()
+    val donorStats by donorNetworkViewModel.donorStats.collectAsState()
+    val donationHistory by donorNetworkViewModel.donationHistory.collectAsState()
+    val donorFormState by donorNetworkViewModel.formState.collectAsState()
     val notifications by notificationsViewModel.notifications.collectAsState()
+    val selectedNotificationCategory by notificationsViewModel.selectedCategory.collectAsState()
+    val notificationPreferences by notificationsViewModel.preferences.collectAsState()
     val profileState by profileViewModel.uiState.collectAsState()
 
     val unreadCount = notifications.count { !it.isRead }
@@ -237,11 +271,46 @@ private fun AuthenticatedShell(
             composable(Routes.REQUESTS) {
                 RequestsScreen(
                     requests = requests,
+                    nearbyRequests = nearbyRequests,
+                    filterState = requestsFilterState,
                     errorMessage = requestsError,
-                    onRefreshClick = requestsViewModel::refreshRequests,
+                    onTabSelected = requestsViewModel::selectTab,
+                    onNearbyBloodGroupSelected = requestsViewModel::onNearbyBloodGroupSelected,
+                    onNearbyLocationQueryChange = requestsViewModel::onNearbyLocationQueryChange,
+                    onClearNearbyFilters = requestsViewModel::clearNearbyFilters,
+                    onRefreshClick = {
+                        requestsViewModel.refreshRequests()
+                        requestsViewModel.refreshNearbyRequests()
+                    },
                     onCreateNewClick = { navController.navigate(Routes.CREATE_REQUEST) },
+                    onOpenRequestDetail = { requestId ->
+                        requestsViewModel.openRequestDetail(requestId)
+                        navController.navigate(Routes.REQUEST_DETAIL)
+                    },
                     onCancelRequestClick = requestsViewModel::cancelRequest
                 )
+            }
+
+            composable(Routes.REQUEST_DETAIL) {
+                val request = selectedRequest
+                if (request != null) {
+                    RequestDetailScreen(
+                        request = request,
+                        coordinationState = coordinationState,
+                        onResponseStatusChange = requestsViewModel::onResponseStatusChange,
+                        onUnitsCommittedChange = requestsViewModel::onUnitsCommittedChange,
+                        onResponseMessageChange = requestsViewModel::onResponseMessageChange,
+                        onSubmitDonorResponse = { requestsViewModel.submitDonorResponse(request.id) },
+                        onProgressTitleChange = requestsViewModel::onProgressTitleChange,
+                        onProgressDescriptionChange = requestsViewModel::onProgressDescriptionChange,
+                        onProgressStatusChange = requestsViewModel::onProgressStatusChange,
+                        onSubmitProgressUpdate = { requestsViewModel.submitProgressUpdate(request.id) },
+                        onBack = {
+                            requestsViewModel.closeRequestDetail()
+                            navController.popBackStack()
+                        }
+                    )
+                }
             }
 
             composable(Routes.CREATE_REQUEST) {
@@ -270,9 +339,44 @@ private fun AuthenticatedShell(
                 )
             }
 
+            composable(Routes.COMMUNITY) {
+                CommunityScreen(
+                    uiState = communityState,
+                    camps = camps,
+                    campaigns = campaigns,
+                    onTabSelected = communityViewModel::selectTab,
+                    onLocationQueryChange = communityViewModel::onLocationQueryChange,
+                    onRegisterCamp = communityViewModel::registerForCamp,
+                    onCancelCamp = communityViewModel::cancelCampRegistration,
+                    onToggleCampReminder = communityViewModel::toggleCampReminder,
+                    onJoinCampaign = communityViewModel::joinCampaign,
+                    onOpenDonorHub = { navController.navigate(Routes.DONOR_HUB) }
+                )
+            }
+
+            composable(Routes.DONOR_HUB) {
+                DonorNetworkScreen(
+                    stats = donorStats,
+                    history = donationHistory,
+                    formState = donorFormState,
+                    onDonationDateChange = donorNetworkViewModel::onDonationDateChange,
+                    onOrganizationNameChange = donorNetworkViewModel::onOrganizationNameChange,
+                    onCityChange = donorNetworkViewModel::onCityChange,
+                    onBloodGroupChange = donorNetworkViewModel::onBloodGroupChange,
+                    onUnitsChange = donorNetworkViewModel::onUnitsChange,
+                    onCampNameChange = donorNetworkViewModel::onCampNameChange,
+                    onNotesChange = donorNetworkViewModel::onNotesChange,
+                    onLogDonation = donorNetworkViewModel::logDonation,
+                    onSetDonationReminder = donorNetworkViewModel::scheduleDonationReminder,
+                    onBack = { navController.popBackStack() }
+                )
+            }
+
             composable(Routes.NOTIFICATIONS) {
                 NotificationsScreen(
                     notifications = notifications,
+                    selectedCategory = selectedNotificationCategory,
+                    onSelectCategory = notificationsViewModel::selectCategory,
                     onNotificationClick = { notification ->
                         notificationsViewModel.markAsRead(notification.id)
                         if (notification.relatedRequestId != null) {
@@ -285,7 +389,16 @@ private fun AuthenticatedShell(
                             }
                         }
                     },
-                    onMarkAllRead = notificationsViewModel::markAllAsRead
+                    onMarkAllRead = notificationsViewModel::markAllAsRead,
+                    onOpenPreferences = { navController.navigate(Routes.NOTIFICATION_PREFERENCES) }
+                )
+            }
+
+            composable(Routes.NOTIFICATION_PREFERENCES) {
+                NotificationPreferencesScreen(
+                    preferences = notificationPreferences,
+                    onUpdatePreferences = notificationsViewModel::updatePreferences,
+                    onBack = { navController.popBackStack() }
                 )
             }
 
@@ -303,6 +416,7 @@ private fun AuthenticatedShell(
                     onMedicalNotesChange = profileViewModel::onMedicalNotesChange,
                     onSaveProfile = profileViewModel::saveProfile,
                     onSaveDonorInfo = profileViewModel::saveDonorRegistration,
+                    onOpenDonorHistory = { navController.navigate(Routes.DONOR_HUB) },
                     onLogout = onLogout
                 )
             }

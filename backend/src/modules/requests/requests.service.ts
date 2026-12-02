@@ -3,24 +3,35 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
+import { randomBytes } from 'node:crypto';
 import type { AuthenticatedUser } from '../../common/auth/auth.types.js';
 import { calculateDistanceKm } from '../../common/geo/haversine.js';
 import {
   BloodRequestStatus,
   NotificationType,
+  RequestUrgency,
   ResponseStatus,
   UserRole,
   VerificationStatus,
 } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
+import { OrganizationAccessService } from '../organizations/organization-access.service.js';
+import { RequestsCoordinationService } from './requests-coordination.service.js';
 import type {
   CreateRequestDto,
   ListMyRequestsQuery,
   ListRequestsQuery,
   RespondToRequestDto,
 } from './schemas/requests.schemas.js';
+
+const URGENCY_PRIORITY: Record<RequestUrgency, number> = {
+  [RequestUrgency.CRITICAL]: 3,
+  [RequestUrgency.HIGH]: 2,
+  [RequestUrgency.NORMAL]: 1,
+};
 
 const RESPONSE_INCLUDE = {
   organization: {
@@ -41,6 +52,8 @@ export class RequestsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly notifications: NotificationsService,
+    @Optional() private readonly orgAccess?: OrganizationAccessService,
+    @Optional() private readonly coordination?: RequestsCoordinationService,
   ) {}
 
   async createRequest(requesterId: string, dto: CreateRequestDto) {
@@ -58,7 +71,8 @@ export class RequestsService {
       }
     }
 
-    return this.prisma.bloodRequest.create({
+    const shareCode = randomBytes(6).toString('hex');
+    const created = await this.prisma.bloodRequest.create({
       data: {
         requesterId,
         targetOrganizationId: dto.targetOrganizationId,
@@ -75,8 +89,33 @@ export class RequestsService {
         longitude: dto.longitude,
         contactPhone: dto.contactPhone,
         notes: dto.notes,
+        shareCode,
+        neededBy: dto.neededBy,
       },
     });
+
+    if (this.prisma.bloodRequestUpdate) {
+      await this.prisma.bloodRequestUpdate.create({
+        data: {
+          requestId: created.id,
+          authorId: requesterId,
+          authorName: dto.patientName,
+          authorRole: UserRole.USER,
+          title: 'Blood request created',
+          message: `${dto.unitsRequired} unit(s) of ${dto.bloodGroup} requested in ${dto.city}.`,
+          statusSnapshot: BloodRequestStatus.OPEN,
+        },
+      });
+    }
+
+    if (this.coordination) {
+      await this.coordination.distributeRequest(created.id, {
+        notifyDonors: true,
+        radiusKm: 25,
+      });
+    }
+
+    return created;
   }
 
   async listMyRequests(requesterId: string, query: ListMyRequestsQuery) {
@@ -104,8 +143,22 @@ export class RequestsService {
     return { items, total, page: query.page, limit: query.limit };
   }
 
-  async listRequests(query: ListRequestsQuery) {
+  async listRequests(query: ListRequestsQuery, actor?: AuthenticatedUser) {
     const hasCoords = query.lat !== undefined && query.lng !== undefined;
+
+    let assignedOrgId: string | undefined;
+    if (query.assignedToMe && actor?.role === UserRole.ORGANIZATION) {
+      const org = this.orgAccess
+        ? (await this.orgAccess.resolveForUser(actor.id, 'MANAGE_REQUESTS'))
+            .organization
+        : await this.prisma.organization.findUnique({
+            where: { ownerId: actor.id },
+            select: { id: true },
+          });
+      if (org) {
+        assignedOrgId = org.id;
+      }
+    }
 
     const where = {
       ...(query.status ? { status: query.status } : {}),
@@ -113,6 +166,14 @@ export class RequestsService {
       ...(query.urgency ? { urgency: query.urgency } : {}),
       ...(query.city
         ? { city: { contains: query.city, mode: 'insensitive' as const } }
+        : {}),
+      ...(assignedOrgId
+        ? {
+            OR: [
+              { targetOrganizationId: assignedOrgId },
+              { distributions: { some: { organizationId: assignedOrgId } } },
+            ],
+          }
         : {}),
     };
 
@@ -147,7 +208,17 @@ export class RequestsService {
         return req.distanceKm !== null && req.distanceKm <= query.radiusKm;
       });
 
-    if (hasCoords) {
+    if (query.prioritize) {
+      filtered.sort((a, b) => {
+        const urgencyDiff =
+          URGENCY_PRIORITY[b.urgency] - URGENCY_PRIORITY[a.urgency];
+        if (urgencyDiff !== 0) return urgencyDiff;
+        if (hasCoords) {
+          return (a.distanceKm ?? 0) - (b.distanceKm ?? 0);
+        }
+        return b.createdAt.getTime() - a.createdAt.getTime();
+      });
+    } else if (hasCoords) {
       filtered.sort((a, b) => (a.distanceKm ?? 0) - (b.distanceKm ?? 0));
     }
 
@@ -156,6 +227,14 @@ export class RequestsService {
     const items = filtered.slice(start, start + query.limit);
 
     return { items, total, page: query.page, limit: query.limit };
+  }
+
+  async discoverNearbyRequests(query: ListRequestsQuery) {
+    return this.listRequests({
+      ...query,
+      status: query.status ?? undefined,
+      prioritize: query.prioritize ?? true,
+    });
   }
 
   async getRequestById(actor: AuthenticatedUser, requestId: string) {
@@ -212,14 +291,17 @@ export class RequestsService {
   }
 
   async respondToRequest(
-    ownerId: string,
+    actorId: string,
     requestId: string,
     dto: RespondToRequestDto,
   ) {
-    const organization = await this.prisma.organization.findUnique({
-      where: { ownerId },
-      select: { id: true, name: true, verificationStatus: true },
-    });
+    const organization = this.orgAccess
+      ? (await this.orgAccess.resolveForUser(actorId, 'MANAGE_REQUESTS'))
+          .organization
+      : await this.prisma.organization.findUnique({
+          where: { ownerId: actorId },
+          select: { id: true, name: true, verificationStatus: true },
+        });
 
     if (!organization) {
       throw new NotFoundException('Organization profile not found');
@@ -238,6 +320,8 @@ export class RequestsService {
         requesterId: true,
         status: true,
         bloodGroup: true,
+        unitsRequired: true,
+        unitsFulfilled: true,
       },
     });
 
@@ -253,6 +337,16 @@ export class RequestsService {
       request.status,
       dto.status,
     );
+    const nextUnitsFulfilled =
+      dto.status === ResponseStatus.FULFILLED
+        ? Math.max(request.unitsFulfilled ?? 0, request.unitsRequired)
+        : dto.status === ResponseStatus.PARTIALLY_FULFILLED &&
+            dto.unitsOffered > 0
+          ? Math.min(
+              request.unitsRequired,
+              (request.unitsFulfilled ?? 0) + dto.unitsOffered,
+            )
+          : request.unitsFulfilled;
 
     const response = await this.prisma.$transaction(async (tx) => {
       const savedResponse = await tx.bloodRequestResponse.upsert({
@@ -277,10 +371,34 @@ export class RequestsService {
         include: RESPONSE_INCLUDE,
       });
 
-      if (nextRequestStatus !== request.status) {
+      if (
+        nextRequestStatus !== request.status ||
+        nextUnitsFulfilled !== request.unitsFulfilled
+      ) {
         await tx.bloodRequest.update({
           where: { id: requestId },
-          data: { status: nextRequestStatus },
+          data: {
+            status: nextRequestStatus,
+            ...(nextUnitsFulfilled !== undefined
+              ? { unitsFulfilled: nextUnitsFulfilled }
+              : {}),
+          },
+        });
+      }
+
+      if (tx.bloodRequestUpdate) {
+        await tx.bloodRequestUpdate.create({
+          data: {
+            requestId,
+            authorId: actorId,
+            authorName: organization.name,
+            authorRole: UserRole.ORGANIZATION,
+            title: `${organization.name} responded (${dto.status})`,
+            message:
+              dto.message ??
+              `${dto.unitsOffered} unit(s) offered by ${organization.name}.`,
+            statusSnapshot: nextRequestStatus,
+          },
         });
       }
 

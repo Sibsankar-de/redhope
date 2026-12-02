@@ -1,11 +1,13 @@
 import { z } from 'zod';
 import {
   bloodGroupSchema,
+  idParamSchema,
   locationSearchQuerySchema,
   paginationQuerySchema,
 } from '../../../common/schemas/common.schemas.js';
 import {
   BloodRequestStatus,
+  DonorResponseStatus,
   RequestUrgency,
   ResponseStatus,
 } from '../../../generated/prisma/client.js';
@@ -26,6 +28,7 @@ export const createRequestSchema = z.object({
   contactPhone: z.string().trim().min(6).max(30),
   notes: z.string().trim().max(1000).optional(),
   targetOrganizationId: z.string().trim().min(1).optional(),
+  neededBy: z.coerce.date().optional(),
 });
 
 export const listMyRequestsQuerySchema = paginationQuerySchema.extend({
@@ -39,6 +42,11 @@ export const listMyRequestsQuerySchema = paginationQuerySchema.extend({
     ])
     .optional(),
 });
+
+const booleanQueryFlag = z
+  .enum(['true', 'false'])
+  .transform((value) => value === 'true')
+  .optional();
 
 export const listRequestsQuerySchema = locationSearchQuerySchema.extend({
   status: z
@@ -54,6 +62,8 @@ export const listRequestsQuerySchema = locationSearchQuerySchema.extend({
   urgency: z
     .enum([RequestUrgency.CRITICAL, RequestUrgency.HIGH, RequestUrgency.NORMAL])
     .optional(),
+  prioritize: booleanQueryFlag,
+  assignedToMe: booleanQueryFlag,
 });
 
 export const respondToRequestSchema = z.object({
@@ -67,7 +77,43 @@ export const respondToRequestSchema = z.object({
   message: z.string().trim().max(1000).optional(),
 });
 
+export const distributeRequestSchema = z.object({
+  organizationIds: z.array(idParamSchema).max(20).optional(),
+  notifyDonors: z.boolean().default(true),
+  radiusKm: z.coerce.number().positive().max(500).default(25),
+});
+
+export const donorRespondSchema = z.object({
+  status: z.enum([
+    DonorResponseStatus.ACCEPTED,
+    DonorResponseStatus.DECLINED,
+    DonorResponseStatus.COMPLETED,
+  ]),
+  message: z.string().trim().max(500).optional(),
+});
+
+export const createRequestUpdateSchema = z.object({
+  title: z.string().trim().min(2).max(120),
+  message: z.string().trim().min(2).max(1000),
+});
+
+export const createRequestMessageSchema = z.object({
+  message: z.string().trim().min(1).max(1000),
+});
+
+export const updateFulfilmentSchema = z.object({
+  unitsFulfilled: z.number().int().min(0).max(100),
+  note: z.string().trim().max(500).optional(),
+});
+
 export type CreateRequestDto = z.infer<typeof createRequestSchema>;
 export type ListMyRequestsQuery = z.infer<typeof listMyRequestsQuerySchema>;
 export type ListRequestsQuery = z.infer<typeof listRequestsQuerySchema>;
 export type RespondToRequestDto = z.infer<typeof respondToRequestSchema>;
+export type DistributeRequestDto = z.infer<typeof distributeRequestSchema>;
+export type DonorRespondDto = z.infer<typeof donorRespondSchema>;
+export type CreateRequestUpdateDto = z.infer<typeof createRequestUpdateSchema>;
+export type CreateRequestMessageDto = z.infer<
+  typeof createRequestMessageSchema
+>;
+export type UpdateFulfilmentDto = z.infer<typeof updateFulfilmentSchema>;

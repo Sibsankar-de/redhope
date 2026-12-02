@@ -2,7 +2,12 @@ import { Badge, type BadgeProps } from "@/components/ui/badge";
 import type {
   AvailabilityStatus,
   BloodRequestStatus,
+  CampRegistrationStatus,
+  CampStatus,
+  CampaignStatus,
+  DonorCoordinationStatus,
   RequestUrgency,
+  StaffRole,
   VerificationStatus,
 } from "@/domain/types";
 
@@ -80,4 +85,86 @@ export function DonorAvailabilityBadge({
       {isAvailable ? "AVAILABLE" : "UNAVAILABLE"}
     </Badge>
   );
+}
+
+const CAMP_STATUS_MAP: Record<
+  CampStatus,
+  { label: string; variant: BadgeProps["variant"] }
+> = {
+  DRAFT: { label: "DRAFT", variant: "default" },
+  UPCOMING: { label: "UPCOMING", variant: "info" },
+  ONGOING: { label: "ONGOING", variant: "warn" },
+  COMPLETED: { label: "COMPLETED", variant: "ok" },
+  CANCELLED: { label: "CANCELLED", variant: "critical" },
+};
+
+const CAMP_REG_STATUS_MAP: Record<
+  CampRegistrationStatus,
+  { label: string; variant: BadgeProps["variant"] }
+> = {
+  REGISTERED: { label: "REGISTERED", variant: "info" },
+  CHECKED_IN: { label: "CHECKED IN", variant: "warn" },
+  DONATED: { label: "DONATED", variant: "ok" },
+  CANCELLED: { label: "CANCELLED", variant: "critical" },
+  NO_SHOW: { label: "NO SHOW", variant: "default" },
+};
+
+const CAMPAIGN_STATUS_MAP: Record<
+  CampaignStatus,
+  { label: string; variant: BadgeProps["variant"] }
+> = {
+  PLANNED: { label: "PLANNED", variant: "info" },
+  ACTIVE: { label: "ACTIVE", variant: "ok" },
+  PAUSED: { label: "PAUSED", variant: "warn" },
+  COMPLETED: { label: "COMPLETED", variant: "default" },
+};
+
+const COORDINATION_STATUS_MAP: Record<
+  DonorCoordinationStatus,
+  { label: string; variant: BadgeProps["variant"] }
+> = {
+  INVITED: { label: "INVITED", variant: "info" },
+  CONFIRMED: { label: "CONFIRMED", variant: "warn" },
+  COMPLETED: { label: "COMPLETED", variant: "ok" },
+  DECLINED: { label: "DECLINED", variant: "critical" },
+};
+
+const STAFF_ROLE_LABELS: Record<StaffRole, string> = {
+  ORG_ADMIN: "ORG ADMIN",
+  COORDINATOR: "COORDINATOR",
+  INVENTORY_MANAGER: "INVENTORY MGR",
+  CAMP_MANAGER: "CAMP MGR",
+  STAFF_VIEWER: "VIEWER",
+};
+
+export function CampStatusBadge({ status }: { status: CampStatus }) {
+  const cfg = CAMP_STATUS_MAP[status];
+  return <Badge variant={cfg.variant}>{cfg.label}</Badge>;
+}
+
+export function CampRegistrationStatusBadge({
+  status,
+}: {
+  status: CampRegistrationStatus;
+}) {
+  const cfg = CAMP_REG_STATUS_MAP[status];
+  return <Badge variant={cfg.variant}>{cfg.label}</Badge>;
+}
+
+export function CampaignStatusBadge({ status }: { status: CampaignStatus }) {
+  const cfg = CAMPAIGN_STATUS_MAP[status];
+  return <Badge variant={cfg.variant}>{cfg.label}</Badge>;
+}
+
+export function DonorCoordinationBadge({
+  status,
+}: {
+  status: DonorCoordinationStatus;
+}) {
+  const cfg = COORDINATION_STATUS_MAP[status];
+  return <Badge variant={cfg.variant}>{cfg.label}</Badge>;
+}
+
+export function StaffRoleBadge({ role }: { role: StaffRole }) {
+  return <Badge variant="outline">{STAFF_ROLE_LABELS[role]}</Badge>;
 }

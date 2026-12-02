@@ -2,9 +2,14 @@ import type {
   AdminRepository,
   AuthRepository,
   BloodRequestRepository,
+  CampRepository,
+  CampaignRepository,
+  DonationRecordRepository,
   DonorRepository,
   InventoryRepository,
   OrganizationRepository,
+  RequestCoordinationRepository,
+  StaffRepository,
 } from "@/domain/repositories";
 import type {
   AuthSession,
@@ -13,18 +18,27 @@ import type {
   BloodInventoryItem,
   BloodRequest,
   BloodRequestResponse,
+  CampRegistration,
+  Campaign,
   CreateDonorInput,
+  DonationCamp,
+  DonationRecord,
   Donor,
+  DonorCoordination,
   InventoryHistoryEntry,
   OrganizationDashboard,
   OrganizationProfile,
   OrganizationRegistrationInput,
   PaginatedResponse,
+  RequestCoordinationNote,
   ResponseStatus,
+  RolePermissionMatrix,
+  StaffMember,
   UpdateOrganizationInput,
   VerificationStatus,
 } from "@/domain/types";
-import { fetchJson } from "./client";
+import { localPhase2Store } from "@/lib/data/phase2-store";
+import { ApiError, fetchJson } from "./client";
 
 function buildQuery(params: Record<string, string | undefined>): string {
   const qs = new URLSearchParams();
@@ -228,5 +242,288 @@ export const adminRepository: AdminRepository = {
       method: "PATCH",
       body: JSON.stringify({ isActive }),
     });
+  },
+};
+
+async function withLocalFallback<T>(
+  remote: () => Promise<T>,
+  fallback: () => T,
+): Promise<T> {
+  try {
+    return await remote();
+  } catch (err) {
+    if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+      throw err;
+    }
+    if (
+      (err instanceof ApiError && (err.status === 404 || err.status === 501)) ||
+      !(err instanceof ApiError)
+    ) {
+      return fallback();
+    }
+    throw err;
+  }
+}
+
+export const requestCoordinationRepository: RequestCoordinationRepository = {
+  listDonorCoordinations(requestId) {
+    return withLocalFallback(
+      () =>
+        fetchJson<DonorCoordination[]>(
+          `/api/v1/requests/${requestId}/donor-coordinations`,
+        ),
+      () => localPhase2Store.listDonorCoordinations(requestId),
+    );
+  },
+
+  assignDonorToRequest(input) {
+    return withLocalFallback(
+      () =>
+        fetchJson<DonorCoordination>(
+          `/api/v1/requests/${input.requestId}/donor-coordinations`,
+          {
+            method: "POST",
+            body: JSON.stringify({
+              donorId: input.donor.id,
+              notes: input.notes,
+            }),
+          },
+        ),
+      () => localPhase2Store.assignDonorToRequest(input),
+    );
+  },
+
+  updateDonorCoordinationStatus(id, status, notes) {
+    return withLocalFallback(
+      () =>
+        fetchJson<DonorCoordination>(`/api/v1/donor-coordinations/${id}`, {
+          method: "PATCH",
+          body: JSON.stringify({ status, notes }),
+        }),
+      () => localPhase2Store.updateDonorCoordinationStatus(id, status, notes),
+    );
+  },
+
+  listCoordinationNotes(requestId) {
+    return withLocalFallback(
+      () =>
+        fetchJson<RequestCoordinationNote[]>(
+          `/api/v1/requests/${requestId}/notes`,
+        ),
+      () => localPhase2Store.listCoordinationNotes(requestId),
+    );
+  },
+
+  addCoordinationNote(requestId, authorName, message) {
+    return withLocalFallback(
+      () =>
+        fetchJson<RequestCoordinationNote>(
+          `/api/v1/requests/${requestId}/notes`,
+          {
+            method: "POST",
+            body: JSON.stringify({ authorName, message }),
+          },
+        ),
+      () => localPhase2Store.addCoordinationNote(requestId, authorName, message),
+    );
+  },
+};
+
+export const donationRecordRepository: DonationRecordRepository = {
+  listDonations(params) {
+    const query = buildQuery({
+      bloodGroup: params?.bloodGroup,
+      q: params?.q,
+      limit: "50",
+    });
+    return withLocalFallback(
+      () =>
+        fetchJson<PaginatedResponse<DonationRecord>>(
+          `/api/v1/donations${query}`,
+        ),
+      () => localPhase2Store.listDonations(params),
+    );
+  },
+
+  createDonation(input) {
+    return withLocalFallback(
+      () =>
+        fetchJson<DonationRecord>("/api/v1/donations", {
+          method: "POST",
+          body: JSON.stringify(input),
+        }),
+      () => localPhase2Store.createDonation(input),
+    );
+  },
+};
+
+export const campRepository: CampRepository = {
+  listCamps(params) {
+    const query = buildQuery({
+      status: params?.status,
+      q: params?.q,
+      limit: "50",
+    });
+    return withLocalFallback(
+      () =>
+        fetchJson<PaginatedResponse<DonationCamp>>(`/api/v1/camps${query}`),
+      () => localPhase2Store.listCamps(params),
+    );
+  },
+
+  createCamp(input) {
+    return withLocalFallback(
+      () =>
+        fetchJson<DonationCamp>("/api/v1/camps", {
+          method: "POST",
+          body: JSON.stringify(input),
+        }),
+      () => localPhase2Store.createCamp(input),
+    );
+  },
+
+  updateCamp(id, patch) {
+    return withLocalFallback(
+      () =>
+        fetchJson<DonationCamp>(`/api/v1/camps/${id}`, {
+          method: "PATCH",
+          body: JSON.stringify(patch),
+        }),
+      () => localPhase2Store.updateCamp(id, patch),
+    );
+  },
+
+  listRegistrations(campId) {
+    return withLocalFallback(
+      () =>
+        fetchJson<CampRegistration[]>(
+          `/api/v1/camps/${campId}/registrations`,
+        ),
+      () => localPhase2Store.listRegistrations(campId),
+    );
+  },
+
+  registerForCamp(input) {
+    return withLocalFallback(
+      () =>
+        fetchJson<CampRegistration>(
+          `/api/v1/camps/${input.campId}/registrations`,
+          {
+            method: "POST",
+            body: JSON.stringify(input),
+          },
+        ),
+      () => localPhase2Store.registerForCamp(input),
+    );
+  },
+
+  updateRegistrationStatus(registrationId, status, unitsDonated) {
+    return withLocalFallback(
+      () =>
+        fetchJson<CampRegistration>(
+          `/api/v1/camp-registrations/${registrationId}`,
+          {
+            method: "PATCH",
+            body: JSON.stringify({ status, unitsDonated }),
+          },
+        ),
+      () =>
+        localPhase2Store.updateRegistrationStatus(
+          registrationId,
+          status,
+          unitsDonated,
+        ),
+    );
+  },
+};
+
+export const campaignRepository: CampaignRepository = {
+  listCampaigns(params) {
+    const query = buildQuery({
+      status: params?.status,
+      limit: "50",
+    });
+    return withLocalFallback(
+      () =>
+        fetchJson<PaginatedResponse<Campaign>>(`/api/v1/campaigns${query}`),
+      () => localPhase2Store.listCampaigns(params),
+    );
+  },
+
+  createCampaign(input) {
+    return withLocalFallback(
+      () =>
+        fetchJson<Campaign>("/api/v1/campaigns", {
+          method: "POST",
+          body: JSON.stringify(input),
+        }),
+      () => localPhase2Store.createCampaign(input),
+    );
+  },
+
+  updateCampaign(id, patch) {
+    return withLocalFallback(
+      () =>
+        fetchJson<Campaign>(`/api/v1/campaigns/${id}`, {
+          method: "PATCH",
+          body: JSON.stringify(patch),
+        }),
+      () => localPhase2Store.updateCampaign(id, patch),
+    );
+  },
+};
+
+export const staffRepository: StaffRepository = {
+  listStaff() {
+    return withLocalFallback(
+      () => fetchJson<StaffMember[]>("/api/v1/organizations/me/staff"),
+      () => localPhase2Store.listStaff(),
+    );
+  },
+
+  inviteStaff(input) {
+    return withLocalFallback(
+      () =>
+        fetchJson<StaffMember>("/api/v1/organizations/me/staff", {
+          method: "POST",
+          body: JSON.stringify(input),
+        }),
+      () => localPhase2Store.inviteStaff(input),
+    );
+  },
+
+  updateStaff(id, patch) {
+    return withLocalFallback(
+      () =>
+        fetchJson<StaffMember>(`/api/v1/organizations/me/staff/${id}`, {
+          method: "PATCH",
+          body: JSON.stringify(patch),
+        }),
+      () => localPhase2Store.updateStaff(id, patch),
+    );
+  },
+
+  getRolePermissions() {
+    return withLocalFallback(
+      () =>
+        fetchJson<RolePermissionMatrix>(
+          "/api/v1/organizations/me/role-permissions",
+        ),
+      () => localPhase2Store.getRolePermissions(),
+    );
+  },
+
+  updateRolePermissions(role, permissions) {
+    return withLocalFallback(
+      () =>
+        fetchJson<RolePermissionMatrix>(
+          `/api/v1/organizations/me/role-permissions/${role}`,
+          {
+            method: "PUT",
+            body: JSON.stringify({ permissions }),
+          },
+        ),
+      () => localPhase2Store.updateRolePermissions(role, permissions),
+    );
   },
 };

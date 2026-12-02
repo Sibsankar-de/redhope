@@ -19,6 +19,21 @@ enum ResponseStatus {
   REJECTED
 }
 
+enum DonorResponseStatus {
+  NOTIFIED
+  ACCEPTED
+  DECLINED
+  COMPLETED
+  CANCELLED
+}
+
+enum DistributionStatus {
+  NOTIFIED
+  VIEWED
+  ACCEPTED
+  DECLINED
+}
+
 model BloodRequest {
   id                   String             @id @default(cuid())
   requesterId          String
@@ -26,6 +41,7 @@ model BloodRequest {
   patientName          String
   bloodGroup           BloodGroup
   unitsRequired        Int
+  unitsFulfilled       Int                @default(0)
   urgency              RequestUrgency     @default(HIGH)
   status               BloodRequestStatus @default(OPEN)
   hospitalName         String?
@@ -36,12 +52,19 @@ model BloodRequest {
   longitude            Float?
   contactPhone         String
   notes                String?
+  shareCode            String?            @unique
+  neededBy             DateTime?
   createdAt            DateTime           @default(now())
   updatedAt            DateTime           @updatedAt
 
-  requester          User                   @relation(fields: [requesterId], references: [id], onDelete: Cascade)
-  targetOrganization Organization?          @relation(fields: [targetOrganizationId], references: [id], onDelete: SetNull)
+  requester          User                       @relation(fields: [requesterId], references: [id], onDelete: Cascade)
+  targetOrganization Organization?              @relation(fields: [targetOrganizationId], references: [id], onDelete: SetNull)
   responses          BloodRequestResponse[]
+  donorResponses     DonorRequestResponse[]
+  distributions      BloodRequestDistribution[]
+  updates            BloodRequestUpdate[]
+  messages           BloodRequestMessage[]
+  donationRecords    DonationRecord[]
 
   @@index([status, bloodGroup])
   @@index([city])
@@ -62,4 +85,68 @@ model BloodRequestResponse {
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
   @@unique([requestId, organizationId])
+}
+
+model DonorRequestResponse {
+  id          String              @id @default(cuid())
+  requestId   String
+  donorId     String
+  status      DonorResponseStatus @default(NOTIFIED)
+  message     String?
+  respondedAt DateTime?
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+
+  request BloodRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  donor   Donor        @relation(fields: [donorId], references: [id], onDelete: Cascade)
+
+  @@unique([requestId, donorId])
+  @@index([donorId, status])
+}
+
+model BloodRequestDistribution {
+  id             String             @id @default(cuid())
+  requestId      String
+  organizationId String
+  status         DistributionStatus @default(NOTIFIED)
+  notifiedAt     DateTime           @default(now())
+  respondedAt    DateTime?
+
+  request      BloodRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([requestId, organizationId])
+  @@index([organizationId, status])
+}
+
+model BloodRequestUpdate {
+  id             String              @id @default(cuid())
+  requestId      String
+  authorId       String
+  authorName     String
+  authorRole     UserRole
+  title          String
+  message        String
+  statusSnapshot BloodRequestStatus?
+  createdAt      DateTime            @default(now())
+
+  request BloodRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  author  User         @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@index([requestId, createdAt])
+}
+
+model BloodRequestMessage {
+  id         String   @id @default(cuid())
+  requestId  String
+  senderId   String
+  senderName String
+  senderRole UserRole
+  message    String
+  createdAt  DateTime @default(now())
+
+  request BloodRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  sender  User         @relation(fields: [senderId], references: [id], onDelete: Cascade)
+
+  @@index([requestId, createdAt])
 }

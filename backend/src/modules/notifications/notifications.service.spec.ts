@@ -1,5 +1,6 @@
 import { NotFoundException } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
+import { NotificationType } from '../../generated/prisma/client.js';
 import type { PrismaService } from '../../prisma/prisma.service.js';
 import { NotificationsService } from './notifications.service.js';
 
@@ -30,5 +31,44 @@ describe('NotificationsService', () => {
     await expect(service.markAsRead('u1', 'n-missing')).rejects.toBeInstanceOf(
       NotFoundException,
     );
+  });
+
+  it('skips creating notification when user preference opts out', async () => {
+    const create = vi.fn();
+    const prisma = {
+      notificationPreference: {
+        findUnique: vi.fn().mockResolvedValue({
+          userId: 'u1',
+          requestAlerts: false,
+        }),
+      },
+      notification: { create },
+    } as unknown as PrismaService;
+
+    const service = new NotificationsService(prisma);
+    const result = await service.notifyUser({
+      userId: 'u1',
+      type: NotificationType.DONOR_REQUEST_ALERT,
+      title: 'Urgent request',
+      message: 'Need O+ blood',
+    });
+
+    expect(result).toBeNull();
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it('returns default preferences when none are saved yet', async () => {
+    const prisma = {
+      notificationPreference: {
+        findUnique: vi.fn().mockResolvedValue(null),
+      },
+    } as unknown as PrismaService;
+
+    const service = new NotificationsService(prisma);
+    const prefs = await service.getPreferences('u1');
+
+    expect(prefs.requestAlerts).toBe(true);
+    expect(prefs.campReminders).toBe(true);
+    expect(prefs.donationReminders).toBe(true);
   });
 });

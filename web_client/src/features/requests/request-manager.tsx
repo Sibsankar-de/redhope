@@ -3,6 +3,7 @@
 import * as React from "react";
 import { AuthNotice } from "@/components/auth-notice";
 import { RequestStatusBadge, UrgencyBadge } from "@/components/status-badge";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -13,18 +14,40 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Input, Label, Select, Textarea } from "@/components/ui/input";
+import { ProgressBar } from "@/components/ui/progress";
 import {
   BLOOD_GROUP_LABELS,
+  BLOOD_GROUPS,
   type BloodRequest,
   type BloodRequestStatus,
+  type RequestUrgency,
   type ResponseStatus,
 } from "@/domain/types";
 import { ApiError } from "@/lib/api/client";
 import { bloodRequestRepository } from "@/lib/api/repositories";
+import { RequestCoordinationPanel } from "./request-coordination-panel";
+
+type SortMode = "priority" | "newest" | "units_remaining";
+
+const URGENCY_WEIGHT: Record<RequestUrgency, number> = {
+  CRITICAL: 3,
+  HIGH: 2,
+  NORMAL: 1,
+};
+
+function getOfferedUnits(req: BloodRequest): number {
+  return req.responses
+    .filter((r) => r.status !== "REJECTED")
+    .reduce((sum, r) => sum + r.unitsOffered, 0);
+}
 
 export function RequestManager() {
   const [requests, setRequests] = React.useState<BloodRequest[]>([]);
   const [statusFilter, setStatusFilter] = React.useState<string>("all");
+  const [urgencyFilter, setUrgencyFilter] = React.useState<string>("ALL");
+  const [groupFilter, setGroupFilter] = React.useState<string>("ALL");
+  const [searchQuery, setSearchQuery] = React.useState<string>("");
+  const [sortMode, setSortMode] = React.useState<SortMode>("priority");
   const [activeRequestId, setActiveRequestId] = React.useState<string | null>(
     null,
   );
@@ -79,8 +102,45 @@ export function RequestManager() {
     };
   }, [statusFilter]);
 
+  const filteredRequests = React.useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const list = requests.filter((req) => {
+      if (urgencyFilter !== "ALL" && req.urgency !== urgencyFilter) {
+        return false;
+      }
+      if (groupFilter !== "ALL" && req.bloodGroup !== groupFilter) {
+        return false;
+      }
+      if (q) {
+        const matches =
+          req.patientName.toLowerCase().includes(q) ||
+          req.city.toLowerCase().includes(q) ||
+          (req.hospitalName?.toLowerCase().includes(q) ?? false) ||
+          req.address.toLowerCase().includes(q);
+        if (!matches) return false;
+      }
+      return true;
+    });
+
+    return [...list].sort((a, b) => {
+      if (sortMode === "newest") {
+        return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+      }
+      if (sortMode === "units_remaining") {
+        const remA = Math.max(0, a.unitsRequired - getOfferedUnits(a));
+        const remB = Math.max(0, b.unitsRequired - getOfferedUnits(b));
+        return remB - remA;
+      }
+      const weightDiff = URGENCY_WEIGHT[b.urgency] - URGENCY_WEIGHT[a.urgency];
+      if (weightDiff !== 0) return weightDiff;
+      return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
+    });
+  }, [requests, urgencyFilter, groupFilter, searchQuery, sortMode]);
+
   const selectedRequest =
-    requests.find((r) => r.id === activeRequestId) ?? null;
+    filteredRequests.find((r) => r.id === activeRequestId) ??
+    requests.find((r) => r.id === activeRequestId) ??
+    null;
 
   function openResponseForm(req: BloodRequest) {
     setActiveRequestId(req.id);
@@ -127,89 +187,176 @@ export function RequestManager() {
           </div>
         ) : null}
 
-        <div className="flex items-center justify-between">
-          <div className="text-xs font-mono text-muted-foreground">
-            SHOWING {requests.length} REQUESTS
+        <div className="rounded-sm border border-border bg-surface p-3 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="text-xs font-mono text-muted-foreground">
+              SHOWING {filteredRequests.length} OF {requests.length} REQUESTS
+            </div>
+            <div className="text-xs font-mono text-muted-foreground">
+              SORTED BY {sortMode.replace("_", " ").toUpperCase()}
+            </div>
           </div>
-          <Select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className="w-44"
-            aria-label="Filter requests by status"
-          >
-            <option value="all">All Statuses</option>
-            <option value="OPEN">Open</option>
-            <option value="ACCEPTED">Accepted</option>
-            <option value="PARTIALLY_FULFILLED">Partially Fulfilled</option>
-            <option value="FULFILLED">Fulfilled</option>
-            <option value="CANCELLED">Cancelled</option>
-          </Select>
+
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
+            <Input
+              placeholder="Search patient, hospital, city..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              aria-label="Search blood requests"
+            />
+            <Select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              aria-label="Filter requests by status"
+            >
+              <option value="all">All Statuses</option>
+              <option value="OPEN">Open</option>
+              <option value="ACCEPTED">Accepted</option>
+              <option value="PARTIALLY_FULFILLED">Partially Fulfilled</option>
+              <option value="FULFILLED">Fulfilled</option>
+              <option value="CANCELLED">Cancelled</option>
+            </Select>
+            <Select
+              value={urgencyFilter}
+              onChange={(e) => setUrgencyFilter(e.target.value)}
+              aria-label="Filter requests by urgency"
+            >
+              <option value="ALL">All Urgencies</option>
+              <option value="CRITICAL">Critical</option>
+              <option value="HIGH">High</option>
+              <option value="NORMAL">Normal</option>
+            </Select>
+            <Select
+              value={groupFilter}
+              onChange={(e) => setGroupFilter(e.target.value)}
+              aria-label="Filter requests by blood group"
+            >
+              <option value="ALL">All Blood Groups</option>
+              {BLOOD_GROUPS.map((g) => (
+                <option key={g} value={g}>
+                  {BLOOD_GROUP_LABELS[g]}
+                </option>
+              ))}
+            </Select>
+            <Select
+              value={sortMode}
+              onChange={(e) => setSortMode(e.target.value as SortMode)}
+              aria-label="Prioritize requests"
+            >
+              <option value="priority">Priority (Urgency + Age)</option>
+              <option value="units_remaining">Most Units Needed</option>
+              <option value="newest">Newest First</option>
+            </Select>
+          </div>
         </div>
 
         <div className="space-y-3">
-          {requests.map((req) => (
-            <Card key={req.id}>
-              <CardContent className="p-5 space-y-3">
-                <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2.5">
-                      <span className="font-mono text-base font-bold text-primary">
-                        {BLOOD_GROUP_LABELS[req.bloodGroup]}
-                      </span>
-                      <span className="font-semibold text-sm">
-                        {req.hospitalName || req.address}
-                      </span>
-                      <span className="font-mono text-xs text-muted-foreground">
-                        #{req.id.slice(0, 8)}
-                      </span>
-                    </div>
-                    <p className="text-xs text-muted-foreground">
-                      Patient:{" "}
-                      <span className="text-foreground">{req.patientName}</span>{" "}
-                      · {req.unitsRequired} units · {req.city}, {req.state} ·{" "}
-                      <span className="font-mono">{req.contactPhone}</span>
-                    </p>
-                  </div>
+          {filteredRequests.map((req) => {
+            const offered = getOfferedUnits(req);
+            const activeResponders = req.responses.filter(
+              (r) => r.status !== "REJECTED",
+            ).length;
+            const isSelected = activeRequestId === req.id;
 
-                  <div className="flex items-center gap-2 shrink-0">
-                    <UrgencyBadge urgency={req.urgency} />
-                    <RequestStatusBadge status={req.status} />
-                  </div>
-                </div>
-
-                {req.responses.length > 0 ? (
-                  <div className="space-y-2">
-                    {req.responses.map((resp) => (
-                      <div
-                        key={resp.id}
-                        className="rounded-sm border border-border bg-surface p-3 text-xs space-y-1"
-                      >
-                        <div className="font-mono font-semibold uppercase">
-                          {resp.organization?.name ?? "Organization"}:{" "}
-                          {resp.status} ({resp.unitsOffered} units)
-                        </div>
-                        {resp.message ? (
-                          <div className="text-muted-foreground">
-                            {resp.message}
-                          </div>
+            return (
+              <Card
+                key={req.id}
+                className={isSelected ? "border-primary" : undefined}
+              >
+                <CardContent className="p-5 space-y-3">
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-mono text-base font-bold text-primary">
+                          {BLOOD_GROUP_LABELS[req.bloodGroup]}
+                        </span>
+                        <span className="font-semibold text-sm">
+                          {req.hospitalName || req.address}
+                        </span>
+                        <span className="font-mono text-xs text-muted-foreground">
+                          #{req.id.slice(0, 8)}
+                        </span>
+                        {req.targetOrganizationId ? (
+                          <Badge variant="info">DIRECTED</Badge>
                         ) : null}
                       </div>
-                    ))}
-                  </div>
-                ) : null}
+                      <p className="text-xs text-muted-foreground">
+                        Patient:{" "}
+                        <span className="text-foreground">
+                          {req.patientName}
+                        </span>{" "}
+                        · {req.unitsRequired} units · {req.city}, {req.state} ·{" "}
+                        <span className="font-mono">{req.contactPhone}</span>
+                      </p>
+                    </div>
 
-                {req.status !== "FULFILLED" && req.status !== "CANCELLED" ? (
+                    <div className="flex items-center gap-2 shrink-0">
+                      <UrgencyBadge urgency={req.urgency} />
+                      <RequestStatusBadge status={req.status} />
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between text-xs font-mono">
+                      <span className="text-muted-foreground">
+                        FULFILMENT: {offered} / {req.unitsRequired} UNITS
+                      </span>
+                      <span className="text-muted-foreground">
+                        {activeResponders} ORG RESPONDER
+                        {activeResponders === 1 ? "" : "S"}
+                      </span>
+                    </div>
+                    <ProgressBar
+                      value={offered}
+                      max={req.unitsRequired}
+                      tone={
+                        offered >= req.unitsRequired
+                          ? "ok"
+                          : offered > 0
+                            ? "warn"
+                            : "primary"
+                      }
+                    />
+                  </div>
+
+                  {req.responses.length > 0 ? (
+                    <div className="space-y-2">
+                      {req.responses.map((resp) => (
+                        <div
+                          key={resp.id}
+                          className="rounded-sm border border-border bg-surface p-3 text-xs space-y-1"
+                        >
+                          <div className="font-mono font-semibold uppercase">
+                            {resp.organization?.name ?? "Organization"}:{" "}
+                            {resp.status} ({resp.unitsOffered} units)
+                          </div>
+                          {resp.message ? (
+                            <div className="text-muted-foreground">
+                              {resp.message}
+                            </div>
+                          ) : null}
+                        </div>
+                      ))}
+                    </div>
+                  ) : null}
+
                   <div className="flex items-center justify-end gap-2 pt-1">
-                    <Button size="sm" onClick={() => openResponseForm(req)}>
-                      Respond / Update
+                    <Button
+                      size="sm"
+                      variant={isSelected ? "secondary" : "outline"}
+                      onClick={() => openResponseForm(req)}
+                    >
+                      {req.status !== "FULFILLED" && req.status !== "CANCELLED"
+                        ? "Respond & Coordinate"
+                        : "View Coordination"}
                     </Button>
                   </div>
-                ) : null}
-              </CardContent>
-            </Card>
-          ))}
+                </CardContent>
+              </Card>
+            );
+          })}
 
-          {requests.length === 0 ? (
+          {filteredRequests.length === 0 ? (
             <Card>
               <CardContent className="py-8 text-center text-xs text-muted-foreground">
                 No blood requests found for this filter.
@@ -219,18 +366,20 @@ export function RequestManager() {
         </div>
       </div>
 
-      <div>
+      <div className="space-y-4">
         <Card>
           <CardHeader>
             <CardTitle>Response Desk</CardTitle>
             <CardDescription>
               {selectedRequest
                 ? `Responding to ${selectedRequest.patientName} (${BLOOD_GROUP_LABELS[selectedRequest.bloodGroup]})`
-                : "Select an active blood request to record an organization response."}
+                : "Select a blood request to coordinate donors or submit an organization response."}
             </CardDescription>
           </CardHeader>
 
-          {selectedRequest ? (
+          {selectedRequest &&
+          selectedRequest.status !== "FULFILLED" &&
+          selectedRequest.status !== "CANCELLED" ? (
             <form onSubmit={handleSubmitResponse}>
               <CardContent className="space-y-4">
                 <div className="space-y-1.5">
@@ -282,7 +431,7 @@ export function RequestManager() {
                   variant="ghost"
                   onClick={() => setActiveRequestId(null)}
                 >
-                  Cancel
+                  Close
                 </Button>
                 <Button type="submit" disabled={submitting}>
                   {submitting ? "Sending..." : "Send Response"}
@@ -291,11 +440,16 @@ export function RequestManager() {
             </form>
           ) : (
             <CardContent className="text-xs text-muted-foreground">
-              Click &ldquo;Respond / Update&rdquo; on any active request to
-              commit units, mark fulfilled, or decline.
+              {selectedRequest
+                ? "This request is closed. You can still review its coordination log below."
+                : "Click “Respond & Coordinate” on any request to commit units, dispatch donors, or post updates."}
             </CardContent>
           )}
         </Card>
+
+        {selectedRequest ? (
+          <RequestCoordinationPanel request={selectedRequest} />
+        ) : null}
       </div>
     </div>
   );

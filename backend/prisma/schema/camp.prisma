@@ -1,0 +1,67 @@
+enum CampStatus {
+  UPCOMING
+  ONGOING
+  COMPLETED
+  CANCELLED
+}
+
+enum CampRegistrationStatus {
+  REGISTERED
+  CHECKED_IN
+  DONATED
+  CANCELLED
+  NO_SHOW
+}
+
+model DonationCamp {
+  id             String     @id @default(cuid())
+  organizationId String
+  title          String
+  description    String?
+  venueName      String
+  address        String
+  city           String
+  state          String
+  latitude       Float?
+  longitude      Float?
+  startTime      DateTime
+  endTime        DateTime
+  capacity       Int?
+  status         CampStatus @default(UPCOMING)
+  contactPhone   String?
+  createdById    String?
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+
+  organization    Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  registrations   CampRegistration[]
+  donationRecords DonationRecord[]
+
+  @@index([city, status])
+  @@index([organizationId, startTime])
+}
+
+model CampRegistration {
+  id             String                 @id @default(cuid())
+  campId         String
+  userId         String?
+  donorId        String?
+  fullName       String
+  phone          String?
+  email          String?
+  bloodGroup     BloodGroup?
+  status         CampRegistrationStatus @default(REGISTERED)
+  registeredAt   DateTime               @default(now())
+  checkedInAt    DateTime?
+  reminderSentAt DateTime?
+  notes          String?
+  updatedAt      DateTime               @updatedAt
+
+  camp  DonationCamp @relation(fields: [campId], references: [id], onDelete: Cascade)
+  user  User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
+  donor Donor?       @relation(fields: [donorId], references: [id], onDelete: SetNull)
+
+  @@unique([campId, userId])
+  @@index([campId, status])
+  @@index([userId])
+}

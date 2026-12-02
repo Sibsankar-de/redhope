@@ -43,7 +43,7 @@ This document is the single source of truth for visual design, UI patterns, and 
   - `RedHopePrimaryButton`, `RedHopeOutlinedButton`, `RedHopeTextButton`: Flat Material 3 button wrappers.
   - `RedHopeTextField`: Outlined input with inline error text.
   - `RedHopeStatusBadge`, `RedHopeSelectableChip`, `BloodGroupSelector`: Semantic status badges and blood group filter/selection chips.
-  - `RedHopeScreenHeader`, `RedHopeSectionHeader`, `RedHopeDivider`: Swiss typographic headers and `1.dp` dividers.
+  - `RedHopeScreenHeader`, `RedHopeSectionHeader`, `RedHopeDivider`, `RedHopeProgressBar`: Swiss typographic headers, `1.dp` dividers, and flat `1.dp`-bordered linear progress bars for request fulfilment and camp capacity.
   - `RedHopeEmptyState`, `RedHopeErrorBanner`: Consistent empty and error states.
 - **Stateless Composables:**
   - Reusable components and screen layouts must accept immutable state and lambda callbacks (`onClick`, `onValueChange`, etc.) plus a `modifier: Modifier = Modifier` parameter.

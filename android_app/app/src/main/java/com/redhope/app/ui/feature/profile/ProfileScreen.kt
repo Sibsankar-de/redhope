@@ -44,6 +44,7 @@ fun ProfileScreen(
     onMedicalNotesChange: (String) -> Unit,
     onSaveProfile: () -> Unit,
     onSaveDonorInfo: () -> Unit,
+    onOpenDonorHistory: () -> Unit,
     onLogout: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -220,6 +221,27 @@ fun ProfileScreen(
                     text = if (state.isDonorRegistered) "Update Donor Info" else "Register as Donor",
                     onClick = onSaveDonorInfo,
                     enabled = !state.isSaving,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+
+        item {
+            RedHopeCard(modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = "Donation History & Milestones",
+                    style = MaterialTheme.typography.titleMedium
+                )
+                Spacer(modifier = Modifier.height(RedHopeSpacing.xs))
+                Text(
+                    text = "View past donations, 56-day eligibility status, reminders, and donor recognition badges.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(RedHopeSpacing.md))
+                RedHopeOutlinedButton(
+                    text = "Open Donor Hub",
+                    onClick = onOpenDonorHistory,
                     modifier = Modifier.fillMaxWidth()
                 )
             }

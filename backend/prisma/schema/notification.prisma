@@ -2,6 +2,13 @@ enum NotificationType {
   REQUEST_RESPONSE
   ORGANIZATION_VERIFICATION
   SYSTEM
+  DONOR_REQUEST_ALERT
+  DONOR_RESPONSE
+  REQUEST_MESSAGE
+  REQUEST_UPDATE
+  CAMP_REMINDER
+  DONATION_REMINDER
+  MILESTONE_EARNED
 }
 
 model Notification {
@@ -17,4 +24,19 @@ model Notification {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, isRead, createdAt])
+}
+
+model NotificationPreference {
+  id                String   @id @default(cuid())
+  userId            String   @unique
+  requestAlerts     Boolean  @default(true)
+  requestUpdates    Boolean  @default(true)
+  campReminders     Boolean  @default(true)
+  donationReminders Boolean  @default(true)
+  campaignUpdates   Boolean  @default(true)
+  quietHoursStart   Int?
+  quietHoursEnd     Int?
+  updatedAt         DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }

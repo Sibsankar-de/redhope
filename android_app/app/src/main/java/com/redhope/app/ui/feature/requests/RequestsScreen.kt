@@ -1,8 +1,8 @@
 package com.redhope.app.ui.feature.requests
 
-import androidx.compose.foundation.background
+import android.content.Context
+import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -17,31 +17,47 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalContext
+import com.redhope.app.domain.model.BloodGroup
 import com.redhope.app.domain.model.BloodRequest
 import com.redhope.app.domain.model.RequestStatus
 import com.redhope.app.domain.model.RequestUrgency
+import com.redhope.app.domain.model.ShareableRequestFormatter
 import com.redhope.app.ui.components.BadgeTone
+import com.redhope.app.ui.components.BloodGroupSelector
 import com.redhope.app.ui.components.RedHopeCard
 import com.redhope.app.ui.components.RedHopeDivider
 import com.redhope.app.ui.components.RedHopeEmptyState
 import com.redhope.app.ui.components.RedHopeErrorBanner
 import com.redhope.app.ui.components.RedHopeOutlinedButton
 import com.redhope.app.ui.components.RedHopePrimaryButton
+import com.redhope.app.ui.components.RedHopeProgressBar
 import com.redhope.app.ui.components.RedHopeScreenHeader
+import com.redhope.app.ui.components.RedHopeSelectableChip
 import com.redhope.app.ui.components.RedHopeStatusBadge
 import com.redhope.app.ui.components.RedHopeTextButton
+import com.redhope.app.ui.components.RedHopeTextField
 import com.redhope.app.ui.theme.RedHopeSpacing
+import java.util.Locale
 
 @Composable
 fun RequestsScreen(
     requests: List<BloodRequest>,
+    nearbyRequests: List<BloodRequest>,
+    filterState: NearbyRequestsFilterState,
     errorMessage: String?,
+    onTabSelected: (RequestsTab) -> Unit,
+    onNearbyBloodGroupSelected: (BloodGroup?) -> Unit,
+    onNearbyLocationQueryChange: (String) -> Unit,
+    onClearNearbyFilters: () -> Unit,
     onRefreshClick: () -> Unit,
     onCreateNewClick: () -> Unit,
+    onOpenRequestDetail: (String) -> Unit,
     onCancelRequestClick: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(RedHopeSpacing.md),
@@ -50,7 +66,7 @@ fun RequestsScreen(
         item {
             RedHopeScreenHeader(
                 title = "Blood Requests",
-                subtitle = "Create emergency requests & track responses",
+                subtitle = "Coordinate emergency requests & donor responses",
                 trailingAction = {
                     RedHopeTextButton(text = "Refresh", onClick = onRefreshClick)
                 }
@@ -64,6 +80,25 @@ fun RequestsScreen(
         }
 
         item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(RedHopeSpacing.sm)
+            ) {
+                RequestsTab.entries.forEach { tab ->
+                    RedHopeSelectableChip(
+                        label = if (tab == RequestsTab.MY_REQUESTS) {
+                            "${tab.label} (${requests.size})"
+                        } else {
+                            "${tab.label} (${nearbyRequests.size})"
+                        },
+                        selected = filterState.activeTab == tab,
+                        onClick = { onTabSelected(tab) }
+                    )
+                }
+            }
+        }
+
+        item {
             RedHopePrimaryButton(
                 text = "New Emergency Blood Request",
                 onClick = onCreateNewClick,
@@ -71,24 +106,76 @@ fun RequestsScreen(
             )
         }
 
-        if (requests.isEmpty()) {
-            item {
-                RedHopeEmptyState(
-                    title = "No blood requests yet",
-                    message = "Submit an emergency request to coordinate with nearby blood banks.",
-                    actionLabel = "Create Request",
-                    onActionClick = onCreateNewClick
-                )
+        if (filterState.activeTab == RequestsTab.MY_REQUESTS) {
+            if (requests.isEmpty()) {
+                item {
+                    RedHopeEmptyState(
+                        title = "No blood requests yet",
+                        message = "Submit an emergency request to coordinate with nearby blood banks and donors.",
+                        actionLabel = "Create Request",
+                        onActionClick = onCreateNewClick
+                    )
+                }
+            } else {
+                items(items = requests, key = { it.id }) { request ->
+                    BloodRequestCard(
+                        request = request,
+                        isNearbyCard = false,
+                        onOpenDetail = { onOpenRequestDetail(request.id) },
+                        onShareClick = { shareBloodRequest(context, request) },
+                        onCancelClick = { onCancelRequestClick(request.id) }
+                    )
+                }
             }
         } else {
-            items(
-                items = requests,
-                key = { it.id }
-            ) { request ->
-                BloodRequestCard(
-                    request = request,
-                    onCancelClick = { onCancelRequestClick(request.id) }
-                )
+            item {
+                RedHopeCard(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = "Filter Nearby Requests",
+                        style = MaterialTheme.typography.titleSmall
+                    )
+                    Spacer(modifier = Modifier.height(RedHopeSpacing.sm))
+                    BloodGroupSelector(
+                        selectedBloodGroup = filterState.selectedBloodGroup,
+                        onSelect = onNearbyBloodGroupSelected,
+                        includeAllOption = true
+                    )
+                    Spacer(modifier = Modifier.height(RedHopeSpacing.sm))
+                    RedHopeTextField(
+                        value = filterState.locationQuery,
+                        onValueChange = onNearbyLocationQueryChange,
+                        label = "City, state, or hospital",
+                        placeholder = "e.g., Bengaluru"
+                    )
+                    if (filterState.selectedBloodGroup != null || filterState.locationQuery.isNotBlank()) {
+                        Spacer(modifier = Modifier.height(RedHopeSpacing.xs))
+                        RedHopeTextButton(
+                            text = "Clear filters",
+                            onClick = onClearNearbyFilters
+                        )
+                    }
+                }
+            }
+
+            if (nearbyRequests.isEmpty()) {
+                item {
+                    RedHopeEmptyState(
+                        title = "No matching nearby requests",
+                        message = "Try clearing filters or broadening your city search.",
+                        actionLabel = "Clear Filters",
+                        onActionClick = onClearNearbyFilters
+                    )
+                }
+            } else {
+                items(items = nearbyRequests, key = { it.id }) { request ->
+                    BloodRequestCard(
+                        request = request,
+                        isNearbyCard = true,
+                        onOpenDetail = { onOpenRequestDetail(request.id) },
+                        onShareClick = { shareBloodRequest(context, request) },
+                        onCancelClick = null
+                    )
+                }
             }
         }
     }
@@ -97,133 +184,151 @@ fun RequestsScreen(
 @Composable
 private fun BloodRequestCard(
     request: BloodRequest,
-    onCancelClick: () -> Unit
+    isNearbyCard: Boolean,
+    onOpenDetail: () -> Unit,
+    onShareClick: () -> Unit,
+    onCancelClick: (() -> Unit)?
 ) {
-    val isActive = request.status != RequestStatus.FULFILLED && request.status != RequestStatus.CANCELLED
+    val statusTone = when (request.status) {
+        RequestStatus.OPEN -> BadgeTone.WARNING
+        RequestStatus.ACCEPTED -> BadgeTone.INFO
+        RequestStatus.PARTIALLY_FULFILLED -> BadgeTone.INFO
+        RequestStatus.FULFILLED -> BadgeTone.SUCCESS
+        RequestStatus.CANCELLED -> BadgeTone.NEUTRAL
+    }
 
-    RedHopeCard(modifier = Modifier.fillMaxWidth()) {
+    val urgencyTone = when (request.urgency) {
+        RequestUrgency.CRITICAL -> BadgeTone.PRIMARY
+        RequestUrgency.HIGH -> BadgeTone.WARNING
+        RequestUrgency.NORMAL -> BadgeTone.NEUTRAL
+    }
+
+    RedHopeCard(
+        onClick = onOpenDetail,
+        modifier = Modifier.fillMaxWidth()
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(RedHopeSpacing.sm),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                RedHopeStatusBadge(
-                    text = request.bloodGroup.label,
-                    tone = BadgeTone.PRIMARY
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "${request.bloodGroup.label} • ${request.unitsNeeded} unit(s)",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.primary
                 )
-                RedHopeStatusBadge(
-                    text = request.urgency.displayName,
-                    tone = request.urgency.toBadgeTone()
+                Text(
+                    text = request.patientName,
+                    style = MaterialTheme.typography.bodyMedium
                 )
             }
-
-            RedHopeStatusBadge(
-                text = request.status.displayName,
-                tone = request.status.toBadgeTone()
-            )
+            Row(horizontalArrangement = Arrangement.spacedBy(RedHopeSpacing.xs)) {
+                RedHopeStatusBadge(text = request.urgency.displayName, tone = urgencyTone)
+                RedHopeStatusBadge(text = request.status.displayName, tone = statusTone)
+            }
         }
 
-        Spacer(modifier = Modifier.height(RedHopeSpacing.md))
+        Spacer(modifier = Modifier.height(RedHopeSpacing.sm))
+        RedHopeDivider()
+        Spacer(modifier = Modifier.height(RedHopeSpacing.sm))
 
+        if (request.hospitalName.isNotBlank()) {
+            Text(
+                text = request.hospitalName,
+                style = MaterialTheme.typography.titleSmall
+            )
+        }
         Text(
-            text = "${request.patientName} • ${request.unitsNeeded} unit(s)",
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface
-        )
-        Spacer(modifier = Modifier.height(RedHopeSpacing.xs))
-        Text(
-            text = listOf(request.hospitalName, request.address, request.city, request.state)
-                .filter { it.isNotBlank() }
-                .joinToString(", "),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Text(
-            text = "Contact: ${request.contactPhone} • ${request.createdAtLabel}",
+            text = "${request.address}, ${request.city}, ${request.state}",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-
-        if (request.matchedOrganizationName != null) {
-            Spacer(modifier = Modifier.height(RedHopeSpacing.sm))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
             Text(
-                text = "Responded by: ${request.matchedOrganizationName}",
+                text = "Contact: ${request.contactPhone} • ${request.createdAtLabel}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            request.distanceKm?.let { km ->
+                Text(
+                    text = String.format(Locale.US, "%.1f km away", km),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(RedHopeSpacing.sm))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = "Fulfilment: ${request.unitsFulfilled}/${request.unitsNeeded} units",
+                style = MaterialTheme.typography.labelMedium
+            )
+            Text(
+                text = "${request.responders.size} responder(s)",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Spacer(modifier = Modifier.height(RedHopeSpacing.xs))
+        RedHopeProgressBar(progress = request.fulfillmentProgress)
+
+        request.myDonorResponse?.let { myResp ->
+            Spacer(modifier = Modifier.height(RedHopeSpacing.xs))
+            Text(
+                text = "Your response: ${myResp.displayName}",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.primary
             )
         }
 
-        if (request.notes.isNotBlank()) {
-            Spacer(modifier = Modifier.height(RedHopeSpacing.sm))
+        request.matchedOrganizationName?.let { orgName ->
+            Spacer(modifier = Modifier.height(RedHopeSpacing.xs))
             Text(
-                text = request.notes,
-                style = MaterialTheme.typography.bodySmall,
+                text = "Matched organization: $orgName",
+                style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
 
-        if (request.status != RequestStatus.CANCELLED) {
-            Spacer(modifier = Modifier.height(RedHopeSpacing.md))
-            RequestProgressTrack(status = request.status)
-        }
-
-        if (isActive) {
-            Spacer(modifier = Modifier.height(RedHopeSpacing.md))
-            RedHopeDivider()
-            Spacer(modifier = Modifier.height(RedHopeSpacing.sm))
+        Spacer(modifier = Modifier.height(RedHopeSpacing.sm))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(RedHopeSpacing.sm)
+        ) {
             RedHopeOutlinedButton(
-                text = "Cancel Request",
-                onClick = onCancelClick,
-                modifier = Modifier.fillMaxWidth()
+                text = if (isNearbyCard) "Respond / Details" else "Coordinate",
+                onClick = onOpenDetail,
+                modifier = Modifier.weight(1f)
             )
-        }
-    }
-}
-
-@Composable
-private fun RequestProgressTrack(status: RequestStatus) {
-    val activeStep = when (status) {
-        RequestStatus.OPEN -> 1
-        RequestStatus.ACCEPTED -> 2
-        RequestStatus.PARTIALLY_FULFILLED -> 3
-        RequestStatus.FULFILLED -> 4
-        RequestStatus.CANCELLED -> 0
-    }
-
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(RedHopeSpacing.xs)
-    ) {
-        for (step in 1..4) {
-            val color = if (step <= activeStep) {
-                MaterialTheme.colorScheme.primary
-            } else {
-                MaterialTheme.colorScheme.outlineVariant
+            RedHopeOutlinedButton(
+                text = "Share",
+                onClick = onShareClick
+            )
+            if (onCancelClick != null &&
+                (request.status == RequestStatus.OPEN || request.status == RequestStatus.ACCEPTED)
+            ) {
+                RedHopeTextButton(
+                    text = "Cancel",
+                    onClick = onCancelClick
+                )
             }
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(4.dp)
-                    .background(color = color, shape = MaterialTheme.shapes.extraSmall)
-            )
         }
     }
 }
 
-private fun RequestUrgency.toBadgeTone(): BadgeTone = when (this) {
-    RequestUrgency.CRITICAL -> BadgeTone.PRIMARY
-    RequestUrgency.HIGH -> BadgeTone.WARNING
-    RequestUrgency.NORMAL -> BadgeTone.NEUTRAL
-}
-
-private fun RequestStatus.toBadgeTone(): BadgeTone = when (this) {
-    RequestStatus.OPEN -> BadgeTone.INFO
-    RequestStatus.ACCEPTED -> BadgeTone.SUCCESS
-    RequestStatus.PARTIALLY_FULFILLED -> BadgeTone.WARNING
-    RequestStatus.FULFILLED -> BadgeTone.SUCCESS
-    RequestStatus.CANCELLED -> BadgeTone.NEUTRAL
+internal fun shareBloodRequest(context: Context, request: BloodRequest) {
+    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_SUBJECT, "Blood Request: ${request.bloodGroup.label} in ${request.city}")
+        putExtra(Intent.EXTRA_TEXT, ShareableRequestFormatter.format(request))
+    }
+    context.startActivity(Intent.createChooser(shareIntent, "Share Blood Request"))
 }

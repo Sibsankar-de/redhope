@@ -20,9 +20,16 @@ model User {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  organization     Organization?
-  donorProfile     Donor?
-  bloodRequests    BloodRequest[]
-  notifications    Notification[]
-  inventoryUpdates InventoryHistory[]
+  organization           Organization?
+  staffMemberships       OrganizationStaff[]
+  donorProfile           Donor?
+  bloodRequests          BloodRequest[]
+  notifications          Notification[]
+  notificationPreference NotificationPreference?
+  inventoryUpdates       InventoryHistory[]
+  campRegistrations      CampRegistration[]
+  campaignParticipations CampaignParticipant[]
+  recordedDonations      DonationRecord[]
+  requestUpdates         BloodRequestUpdate[]
+  requestMessages        BloodRequestMessage[]
 }

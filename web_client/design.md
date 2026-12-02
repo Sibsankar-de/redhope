@@ -53,7 +53,7 @@ This document is the single source of truth for visual design, UI patterns, and 
 
 ## 5. Component Architecture (`shadcn/ui`)
 
-- **Location:** All base UI primitives live in `src/components/ui/` (`button.tsx`, `badge.tsx`, `card.tsx`, `input.tsx`, `table.tsx`) following **shadcn/ui** structure and conventions (`cva` variants, `cn` helper in `src/lib/utils.ts`).
+- **Location:** All base UI primitives live in `src/components/ui/` (`button.tsx`, `badge.tsx`, `card.tsx`, `input.tsx`, `progress.tsx`, `table.tsx`) following **shadcn/ui** structure and conventions (`cva` variants, `cn` helper in `src/lib/utils.ts`).
 - **Composition:**
   - Build feature and page UIs by composing primitives from `src/components/ui/` rather than writing raw `<button>`, `<input>`, or ad-hoc modal/card markup.
   - Customize shadcn primitives to match the flat Swiss aesthetic (crisp borders, sharp or minimal consistent radius, flat surfaces, no heavy shadows).

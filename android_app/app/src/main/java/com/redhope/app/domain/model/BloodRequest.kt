@@ -30,6 +30,45 @@ enum class RequestStatus(
     }
 }
 
+enum class DonorResponseStatus(
+    val displayName: String,
+    val apiValue: String
+) {
+    ACCEPTED("Accepted", "ACCEPTED"),
+    COMPLETED("Completed", "COMPLETED"),
+    DECLINED("Declined", "DECLINED");
+
+    companion object {
+        fun fromApiValue(value: String): DonorResponseStatus =
+            entries.firstOrNull { it.apiValue.equals(value, ignoreCase = true) } ?: ACCEPTED
+    }
+}
+
+enum class ResponderType(val displayName: String) {
+    DONOR("Donor"),
+    ORGANIZATION("Organization")
+}
+
+data class RequestResponder(
+    val id: String,
+    val responderName: String,
+    val responderType: ResponderType,
+    val status: DonorResponseStatus,
+    val unitsCommitted: Int,
+    val message: String,
+    val contactPhone: String,
+    val respondedAtLabel: String
+)
+
+data class RequestProgressUpdate(
+    val id: String,
+    val title: String,
+    val description: String,
+    val timestampLabel: String,
+    val authorName: String,
+    val status: RequestStatus
+)
+
 data class BloodRequest(
     val id: String,
     val patientName: String,
@@ -44,8 +83,34 @@ data class BloodRequest(
     val notes: String,
     val status: RequestStatus,
     val createdAtLabel: String,
-    val matchedOrganizationName: String? = null
-)
+    val matchedOrganizationName: String? = null,
+    val unitsFulfilled: Int = 0,
+    val distanceKm: Double? = null,
+    val responders: List<RequestResponder> = emptyList(),
+    val progressUpdates: List<RequestProgressUpdate> = emptyList(),
+    val myDonorResponse: DonorResponseStatus? = null
+) {
+    val fulfillmentProgress: Float
+        get() = if (unitsNeeded <= 0) 0f else (unitsFulfilled.toFloat() / unitsNeeded).coerceIn(0f, 1f)
+}
+
+object ShareableRequestFormatter {
+    fun format(request: BloodRequest): String = buildString {
+        appendLine("URGENT BLOOD REQUEST (${request.urgency.displayName})")
+        appendLine("Blood Group: ${request.bloodGroup.label}")
+        appendLine("Units Needed: ${request.unitsNeeded} (${request.unitsFulfilled} fulfilled)")
+        appendLine("Patient: ${request.patientName}")
+        if (request.hospitalName.isNotBlank()) {
+            appendLine("Hospital: ${request.hospitalName}")
+        }
+        appendLine("Location: ${request.address}, ${request.city}, ${request.state}")
+        appendLine("Contact: ${request.contactPhone}")
+        if (request.notes.isNotBlank()) {
+            appendLine("Notes: ${request.notes}")
+        }
+        append("Shared via RedHope")
+    }
+}
 
 data class CreateBloodRequestInput(
     val patientName: String,

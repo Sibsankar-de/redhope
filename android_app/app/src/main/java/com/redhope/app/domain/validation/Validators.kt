@@ -49,4 +49,22 @@ object Validators {
             else -> null
         }
     }
+
+    fun validateDonationUnits(unitsText: String): String? {
+        val parsed = unitsText.trim().toIntOrNull()
+        return when {
+            parsed == null -> "Enter a valid number of units."
+            parsed < 1 || parsed > 5 -> "Units donated must be between 1 and 5."
+            else -> null
+        }
+    }
+
+    fun validateIsoDate(value: String, fieldName: String = "Date"): String? {
+        val trimmed = value.trim()
+        if (trimmed.isEmpty()) return "$fieldName is required."
+        if (!Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(trimmed)) {
+            return "Use YYYY-MM-DD format."
+        }
+        return null
+    }
 }

@@ -1,0 +1,316 @@
+package com.redhope.app.ui.feature.community
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import com.redhope.app.domain.model.CommunityCampaign
+import com.redhope.app.domain.model.DonationCamp
+import com.redhope.app.ui.components.BadgeTone
+import com.redhope.app.ui.components.RedHopeCard
+import com.redhope.app.ui.components.RedHopeDivider
+import com.redhope.app.ui.components.RedHopeEmptyState
+import com.redhope.app.ui.components.RedHopeErrorBanner
+import com.redhope.app.ui.components.RedHopeOutlinedButton
+import com.redhope.app.ui.components.RedHopePrimaryButton
+import com.redhope.app.ui.components.RedHopeProgressBar
+import com.redhope.app.ui.components.RedHopeScreenHeader
+import com.redhope.app.ui.components.RedHopeSelectableChip
+import com.redhope.app.ui.components.RedHopeStatusBadge
+import com.redhope.app.ui.components.RedHopeTextButton
+import com.redhope.app.ui.components.RedHopeTextField
+import com.redhope.app.ui.theme.RedHopeSpacing
+import java.util.Locale
+
+@Composable
+fun CommunityScreen(
+    uiState: CommunityUiState,
+    camps: List<DonationCamp>,
+    campaigns: List<CommunityCampaign>,
+    onTabSelected: (CommunityTab) -> Unit,
+    onLocationQueryChange: (String) -> Unit,
+    onRegisterCamp: (String) -> Unit,
+    onCancelCamp: (String) -> Unit,
+    onToggleCampReminder: (String, Boolean) -> Unit,
+    onJoinCampaign: (String) -> Unit,
+    onOpenDonorHub: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(RedHopeSpacing.md),
+        verticalArrangement = Arrangement.spacedBy(RedHopeSpacing.md)
+    ) {
+        item {
+            RedHopeScreenHeader(
+                title = "Community & Camps",
+                subtitle = "Discover donation camps, drives & campaigns",
+                trailingAction = {
+                    RedHopeTextButton(text = "Donor Hub", onClick = onOpenDonorHub)
+                }
+            )
+        }
+
+        if (uiState.errorMessage != null) {
+            item {
+                RedHopeErrorBanner(message = uiState.errorMessage)
+            }
+        }
+
+        if (uiState.feedbackMessage != null) {
+            item {
+                RedHopeCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    borderColor = MaterialTheme.colorScheme.primary
+                ) {
+                    Text(
+                        text = uiState.feedbackMessage,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+        }
+
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(RedHopeSpacing.sm)
+            ) {
+                CommunityTab.entries.forEach { tab ->
+                    RedHopeSelectableChip(
+                        label = tab.label,
+                        selected = uiState.activeTab == tab,
+                        onClick = { onTabSelected(tab) }
+                    )
+                }
+            }
+        }
+
+        item {
+            RedHopeTextField(
+                value = uiState.locationQuery,
+                onValueChange = onLocationQueryChange,
+                label = "Filter by city or title",
+                placeholder = "e.g., Bengaluru, Pune"
+            )
+        }
+
+        if (uiState.activeTab == CommunityTab.CAMPS) {
+            if (camps.isEmpty()) {
+                item {
+                    RedHopeEmptyState(
+                        title = "No donation camps found",
+                        message = "Try clearing your city filter to view all upcoming donation camps."
+                    )
+                }
+            } else {
+                items(items = camps, key = { it.id }) { camp ->
+                    DonationCampCard(
+                        camp = camp,
+                        onRegister = { onRegisterCamp(camp.id) },
+                        onCancel = { onCancelCamp(camp.id) },
+                        onToggleReminder = { enabled -> onToggleCampReminder(camp.id, enabled) }
+                    )
+                }
+            }
+        } else {
+            if (campaigns.isEmpty()) {
+                item {
+                    RedHopeEmptyState(
+                        title = "No community campaigns found",
+                        message = "Try clearing your city filter to view active community initiatives."
+                    )
+                }
+            } else {
+                items(items = campaigns, key = { it.id }) { campaign ->
+                    CampaignCard(
+                        campaign = campaign,
+                        onToggleJoin = { onJoinCampaign(campaign.id) }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DonationCampCard(
+    camp: DonationCamp,
+    onRegister: () -> Unit,
+    onCancel: () -> Unit,
+    onToggleReminder: (Boolean) -> Unit
+) {
+    val capacityProgress = if (camp.capacity <= 0) 0f else (camp.registeredCount.toFloat() / camp.capacity)
+
+    RedHopeCard(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = camp.title,
+                    style = MaterialTheme.typography.titleMedium
+                )
+                Text(
+                    text = camp.organizerName,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            if (camp.isRegistered) {
+                RedHopeStatusBadge(text = "Registered", tone = BadgeTone.SUCCESS)
+            }
+        }
+
+        Spacer(modifier = Modifier.height(RedHopeSpacing.sm))
+        RedHopeDivider()
+        Spacer(modifier = Modifier.height(RedHopeSpacing.sm))
+
+        Text(
+            text = "${camp.dateLabel} • ${camp.timeWindow}",
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary
+        )
+        Text(
+            text = "${camp.address}, ${camp.city}, ${camp.state}",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        camp.distanceKm?.let { km ->
+            Text(
+                text = String.format(Locale.US, "%.1f km away", km),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
+        if (camp.description.isNotBlank()) {
+            Spacer(modifier = Modifier.height(RedHopeSpacing.xs))
+            Text(
+                text = camp.description,
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
+
+        if (camp.targetBloodGroups.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(RedHopeSpacing.xs))
+            Text(
+                text = "Priority groups: ${camp.targetBloodGroups.joinToString(", ") { it.label }}",
+                style = MaterialTheme.typography.labelMedium
+            )
+        }
+
+        Spacer(modifier = Modifier.height(RedHopeSpacing.sm))
+        Text(
+            text = "Registrations: ${camp.registeredCount}/${camp.capacity}",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(modifier = Modifier.height(RedHopeSpacing.xs))
+        RedHopeProgressBar(progress = capacityProgress)
+
+        if (camp.isRegistered) {
+            Spacer(modifier = Modifier.height(RedHopeSpacing.sm))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Camp Reminder",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                Switch(
+                    checked = camp.reminderEnabled,
+                    onCheckedChange = onToggleReminder
+                )
+            }
+            Spacer(modifier = Modifier.height(RedHopeSpacing.xs))
+            RedHopeOutlinedButton(
+                text = "Cancel Registration",
+                onClick = onCancel,
+                modifier = Modifier.fillMaxWidth()
+            )
+        } else {
+            Spacer(modifier = Modifier.height(RedHopeSpacing.sm))
+            RedHopePrimaryButton(
+                text = "Register for Camp",
+                onClick = onRegister,
+                enabled = camp.registeredCount < camp.capacity,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
+}
+
+@Composable
+private fun CampaignCard(
+    campaign: CommunityCampaign,
+    onToggleJoin: () -> Unit
+) {
+    RedHopeCard(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = campaign.title,
+                    style = MaterialTheme.typography.titleMedium
+                )
+                Text(
+                    text = "${campaign.organizerName} • ${campaign.city}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            RedHopeStatusBadge(
+                text = campaign.category.displayName,
+                tone = if (campaign.isJoined) BadgeTone.SUCCESS else BadgeTone.INFO
+            )
+        }
+
+        Spacer(modifier = Modifier.height(RedHopeSpacing.sm))
+        Text(
+            text = campaign.summary,
+            style = MaterialTheme.typography.bodySmall
+        )
+        Spacer(modifier = Modifier.height(RedHopeSpacing.xs))
+        Text(
+            text = "${campaign.dateRangeLabel} • ${campaign.participantsCount} participant(s)",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(modifier = Modifier.height(RedHopeSpacing.sm))
+        if (campaign.isJoined) {
+            RedHopeOutlinedButton(
+                text = "Joined Campaign",
+                onClick = {},
+                enabled = false,
+                modifier = Modifier.fillMaxWidth()
+            )
+        } else {
+            RedHopePrimaryButton(
+                text = "Join Campaign",
+                onClick = onToggleJoin,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
+}

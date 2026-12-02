@@ -25,6 +25,9 @@ import {
 import { ApiError } from "@/lib/api/client";
 import {
   bloodRequestRepository,
+  campRepository,
+  campaignRepository,
+  donationRecordRepository,
   organizationRepository,
 } from "@/lib/api/repositories";
 
@@ -33,6 +36,11 @@ export function DashboardOverview() {
     null,
   );
   const [requests, setRequests] = React.useState<BloodRequest[]>([]);
+  const [phase2Counts, setPhase2Counts] = React.useState({
+    upcomingCamps: 0,
+    activeCampaigns: 0,
+    donationsLogged: 0,
+  });
   const [error, setError] = React.useState<{
     text: string;
     unauthorized: boolean;
@@ -40,6 +48,21 @@ export function DashboardOverview() {
 
   React.useEffect(() => {
     let active = true;
+    Promise.all([
+      campRepository.listCamps(),
+      campaignRepository.listCampaigns({ status: "ACTIVE" }),
+      donationRecordRepository.listDonations(),
+    ]).then(([campsRes, campaignsRes, donationsRes]) => {
+      if (!active) return;
+      setPhase2Counts({
+        upcomingCamps: campsRes.items.filter(
+          (c) => c.status === "UPCOMING" || c.status === "ONGOING",
+        ).length,
+        activeCampaigns: campaignsRes.items.length,
+        donationsLogged: donationsRes.items.length,
+      });
+    });
+
     Promise.all([
       organizationRepository.getDashboard(),
       bloodRequestRepository.listRequests({ status: "OPEN" }),
@@ -100,7 +123,22 @@ export function DashboardOverview() {
             {organization.state}
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <Link href="/camps">
+            <Button size="sm" variant="outline">
+              Camps ({phase2Counts.upcomingCamps})
+            </Button>
+          </Link>
+          <Link href="/campaigns">
+            <Button size="sm" variant="outline">
+              Campaigns ({phase2Counts.activeCampaigns})
+            </Button>
+          </Link>
+          <Link href="/reports">
+            <Button size="sm" variant="outline">
+              Reports ({phase2Counts.donationsLogged} donations)
+            </Button>
+          </Link>
           <Link href="/inventory">
             <Button size="sm" variant="outline">
               Update Inventory

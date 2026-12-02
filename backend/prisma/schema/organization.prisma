@@ -13,6 +13,14 @@ enum VerificationStatus {
   SUSPENDED
 }
 
+enum OrganizationStaffRole {
+  OWNER
+  ADMIN
+  COORDINATOR
+  INVENTORY_MANAGER
+  STAFF
+}
+
 model Organization {
   id                 String             @id @default(cuid())
   ownerId            String             @unique
@@ -35,13 +43,35 @@ model Organization {
   createdAt          DateTime           @default(now())
   updatedAt          DateTime           @updatedAt
 
-  owner              User                   @relation(fields: [ownerId], references: [id], onDelete: Cascade)
-  inventories        BloodInventory[]
-  inventoryHistories InventoryHistory[]
-  managedDonors      Donor[]
-  requestResponses   BloodRequestResponse[]
-  targetedRequests   BloodRequest[]
+  owner               User                       @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  inventories         BloodInventory[]
+  inventoryHistories  InventoryHistory[]
+  managedDonors       Donor[]
+  requestResponses    BloodRequestResponse[]
+  targetedRequests    BloodRequest[]
+  staffMembers        OrganizationStaff[]
+  donationRecords     DonationRecord[]
+  camps               DonationCamp[]
+  campaigns           Campaign[]
+  distributedRequests BloodRequestDistribution[]
 
   @@index([city])
   @@index([verificationStatus])
+}
+
+model OrganizationStaff {
+  id             String                @id @default(cuid())
+  organizationId String
+  userId         String
+  role           OrganizationStaffRole @default(STAFF)
+  isActive       Boolean               @default(true)
+  invitedById    String?
+  createdAt      DateTime              @default(now())
+  updatedAt      DateTime              @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, userId])
+  @@index([userId])
 }

@@ -1,0 +1,146 @@
+package com.redhope.app.ui.feature.community
+
+import com.redhope.app.domain.model.CommunityCampaign
+import com.redhope.app.domain.model.DonationCamp
+import com.redhope.app.domain.model.NotificationCategory
+import com.redhope.app.domain.repository.CommunityRepository
+import com.redhope.app.domain.repository.NotificationRepository
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+enum class CommunityTab(val label: String) {
+    CAMPS("Donation Camps"),
+    CAMPAIGNS("Campaigns")
+}
+
+data class CommunityUiState(
+    val activeTab: CommunityTab = CommunityTab.CAMPS,
+    val locationQuery: String = "",
+    val isLoading: Boolean = false,
+    val feedbackMessage: String? = null,
+    val errorMessage: String? = null
+)
+
+class CommunityViewModel(
+    private val communityRepository: CommunityRepository,
+    private val notificationRepository: NotificationRepository,
+    dispatcher: CoroutineDispatcher = Dispatchers.Main.immediate
+) {
+    private val scope = CoroutineScope(SupervisorJob() + dispatcher)
+
+    val camps: StateFlow<List<DonationCamp>> = communityRepository.camps
+    val campaigns: StateFlow<List<CommunityCampaign>> = communityRepository.campaigns
+
+    private val _uiState = MutableStateFlow(CommunityUiState())
+    val uiState: StateFlow<CommunityUiState> = _uiState.asStateFlow()
+
+    init {
+        refresh()
+    }
+
+    fun selectTab(tab: CommunityTab) {
+        _uiState.update { it.copy(activeTab = tab, feedbackMessage = null, errorMessage = null) }
+    }
+
+    fun onLocationQueryChange(query: String) {
+        _uiState.update { it.copy(locationQuery = query) }
+        refresh()
+    }
+
+    fun refresh() {
+        val query = _uiState.value.locationQuery
+        scope.launch {
+            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+            communityRepository.refreshCommunity(query).onFailure { err ->
+                _uiState.update { it.copy(errorMessage = err.message ?: "Unable to load community events.") }
+            }
+            _uiState.update { it.copy(isLoading = false) }
+        }
+    }
+
+    fun registerForCamp(campId: String) {
+        scope.launch {
+            communityRepository.registerForCamp(campId).fold(
+                onSuccess = { camp ->
+                    _uiState.update {
+                        it.copy(feedbackMessage = "Registered for ${camp.title} on ${camp.dateLabel}.")
+                    }
+                },
+                onFailure = { err ->
+                    _uiState.update { it.copy(errorMessage = err.message ?: "Unable to register for camp.") }
+                }
+            )
+        }
+    }
+
+    fun cancelCampRegistration(campId: String) {
+        scope.launch {
+            communityRepository.cancelCampRegistration(campId).fold(
+                onSuccess = { camp ->
+                    _uiState.update {
+                        it.copy(feedbackMessage = "Registration cancelled for ${camp.title}.")
+                    }
+                },
+                onFailure = { err ->
+                    _uiState.update { it.copy(errorMessage = err.message ?: "Unable to cancel registration.") }
+                }
+            )
+        }
+    }
+
+    fun toggleCampReminder(campId: String, enabled: Boolean) {
+        scope.launch {
+            communityRepository.toggleCampReminder(campId, enabled).fold(
+                onSuccess = { camp ->
+                    if (enabled) {
+                        notificationRepository.recordLocalReminder(
+                            title = "Camp Reminder: ${camp.title}",
+                            message = "${camp.dateLabel} (${camp.timeWindow}) at ${camp.address}, ${camp.city}.",
+                            category = NotificationCategory.CAMP_REMINDER
+                        )
+                    }
+                    _uiState.update {
+                        it.copy(
+                            feedbackMessage = if (enabled) {
+                                "Reminder set for ${camp.title}."
+                            } else {
+                                "Reminder removed for ${camp.title}."
+                            }
+                        )
+                    }
+                },
+                onFailure = { err ->
+                    _uiState.update { it.copy(errorMessage = err.message ?: "Unable to update reminder.") }
+                }
+            )
+        }
+    }
+
+    fun joinCampaign(campaignId: String) {
+        scope.launch {
+            communityRepository.joinCampaign(campaignId).fold(
+                onSuccess = { campaign ->
+                    _uiState.update {
+                        it.copy(
+                            feedbackMessage = if (campaign.isJoined) {
+                                "Joined campaign: ${campaign.title}."
+                            } else {
+                                "Left campaign: ${campaign.title}."
+                            }
+                        )
+                    }
+                },
+                onFailure = { err ->
+                    _uiState.update { it.copy(errorMessage = err.message ?: "Unable to update campaign.") }
+                }
+            )
+        }
+    }
+}

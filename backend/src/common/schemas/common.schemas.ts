@@ -30,6 +30,8 @@ export const paginationQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(20),
 });
 
+export type PaginationQuery = z.infer<typeof paginationQuerySchema>;
+
 export const coordinatesSchema = z.object({
   latitude: z.coerce.number().min(-90).max(90).optional(),
   longitude: z.coerce.number().min(-180).max(180).optional(),

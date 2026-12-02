@@ -1,7 +1,10 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { NotificationType } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
-import type { ListNotificationsQuery } from './schemas/notifications.schemas.js';
+import type {
+  ListNotificationsQuery,
+  UpdateNotificationPreferencesDto,
+} from './schemas/notifications.schemas.js';
 
 export interface CreateNotificationInput {
   userId: string;
@@ -11,11 +14,47 @@ export interface CreateNotificationInput {
   referenceId?: string;
 }
 
+const PREFERENCE_FIELD_BY_TYPE: Partial<
+  Record<
+    NotificationType,
+    | 'requestAlerts'
+    | 'requestUpdates'
+    | 'campReminders'
+    | 'donationReminders'
+  >
+> = {
+  [NotificationType.DONOR_REQUEST_ALERT]: 'requestAlerts',
+  [NotificationType.REQUEST_UPDATE]: 'requestUpdates',
+  [NotificationType.REQUEST_MESSAGE]: 'requestUpdates',
+  [NotificationType.CAMP_REMINDER]: 'campReminders',
+  [NotificationType.DONATION_REMINDER]: 'donationReminders',
+};
+
+const DEFAULT_PREFERENCES = {
+  requestAlerts: true,
+  requestUpdates: true,
+  campReminders: true,
+  donationReminders: true,
+  campaignUpdates: true,
+  quietHoursStart: null as number | null,
+  quietHoursEnd: null as number | null,
+};
+
 @Injectable()
 export class NotificationsService {
   constructor(private readonly prisma: PrismaService) {}
 
   async notifyUser(input: CreateNotificationInput) {
+    const preferenceKey = PREFERENCE_FIELD_BY_TYPE[input.type];
+    if (preferenceKey && this.prisma.notificationPreference) {
+      const pref = await this.prisma.notificationPreference.findUnique({
+        where: { userId: input.userId },
+      });
+      if (pref && !pref[preferenceKey]) {
+        return null;
+      }
+    }
+
     return this.prisma.notification.create({
       data: {
         userId: input.userId,
@@ -24,6 +63,33 @@ export class NotificationsService {
         message: input.message,
         referenceId: input.referenceId,
       },
+    });
+  }
+
+  async getPreferences(userId: string) {
+    const pref = await this.prisma.notificationPreference.findUnique({
+      where: { userId },
+    });
+
+    if (!pref) {
+      return { userId, ...DEFAULT_PREFERENCES };
+    }
+
+    return pref;
+  }
+
+  async updatePreferences(
+    userId: string,
+    dto: UpdateNotificationPreferencesDto,
+  ) {
+    return this.prisma.notificationPreference.upsert({
+      where: { userId },
+      create: {
+        userId,
+        ...DEFAULT_PREFERENCES,
+        ...dto,
+      },
+      update: dto,
     });
   }
 

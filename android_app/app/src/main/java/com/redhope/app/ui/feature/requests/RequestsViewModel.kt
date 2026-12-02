@@ -3,7 +3,9 @@ package com.redhope.app.ui.feature.requests
 import com.redhope.app.domain.model.BloodGroup
 import com.redhope.app.domain.model.BloodRequest
 import com.redhope.app.domain.model.CreateBloodRequestInput
+import com.redhope.app.domain.model.DonorResponseStatus
 import com.redhope.app.domain.model.Organization
+import com.redhope.app.domain.model.RequestStatus
 import com.redhope.app.domain.model.RequestUrgency
 import com.redhope.app.domain.repository.BloodRequestRepository
 import com.redhope.app.domain.validation.Validators
@@ -12,10 +14,37 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+
+enum class RequestsTab(val label: String) {
+    MY_REQUESTS("My Requests"),
+    NEARBY_REQUESTS("Nearby Requests")
+}
+
+data class NearbyRequestsFilterState(
+    val activeTab: RequestsTab = RequestsTab.MY_REQUESTS,
+    val selectedBloodGroup: BloodGroup? = null,
+    val locationQuery: String = "",
+    val isLoading: Boolean = false
+)
+
+data class CoordinationUiState(
+    val responseStatus: DonorResponseStatus = DonorResponseStatus.ACCEPTED,
+    val unitsCommittedText: String = "1",
+    val responseMessage: String = "",
+    val progressTitle: String = "",
+    val progressDescription: String = "",
+    val progressStatus: RequestStatus? = null,
+    val feedbackMessage: String? = null,
+    val errorMessage: String? = null,
+    val isSubmitting: Boolean = false
+)
 
 data class CreateRequestFormState(
     val patientName: String = "",
@@ -46,6 +75,23 @@ class RequestsViewModel(
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
 
     val requests: StateFlow<List<BloodRequest>> = bloodRequestRepository.requests
+    val nearbyRequests: StateFlow<List<BloodRequest>> = bloodRequestRepository.nearbyRequests
+
+    private val _filterState = MutableStateFlow(NearbyRequestsFilterState())
+    val filterState: StateFlow<NearbyRequestsFilterState> = _filterState.asStateFlow()
+
+    private val _selectedRequestId = MutableStateFlow<String?>(null)
+    val selectedRequest: StateFlow<BloodRequest?> = combine(
+        requests,
+        nearbyRequests,
+        _selectedRequestId
+    ) { mine, nearby, selectedId ->
+        if (selectedId == null) null
+        else mine.firstOrNull { it.id == selectedId } ?: nearby.firstOrNull { it.id == selectedId }
+    }.stateIn(scope, SharingStarted.Eagerly, null)
+
+    private val _coordinationState = MutableStateFlow(CoordinationUiState())
+    val coordinationState: StateFlow<CoordinationUiState> = _coordinationState.asStateFlow()
 
     private val _formState = MutableStateFlow(CreateRequestFormState())
     val formState: StateFlow<CreateRequestFormState> = _formState.asStateFlow()
@@ -55,6 +101,158 @@ class RequestsViewModel(
 
     init {
         refreshRequests()
+        refreshNearbyRequests()
+    }
+
+    fun selectTab(tab: RequestsTab) {
+        _filterState.update { it.copy(activeTab = tab) }
+    }
+
+    fun onNearbyBloodGroupSelected(group: BloodGroup?) {
+        _filterState.update { it.copy(selectedBloodGroup = group) }
+        refreshNearbyRequests()
+    }
+
+    fun onNearbyLocationQueryChange(query: String) {
+        _filterState.update { it.copy(locationQuery = query) }
+        refreshNearbyRequests()
+    }
+
+    fun clearNearbyFilters() {
+        _filterState.update { it.copy(selectedBloodGroup = null, locationQuery = "") }
+        refreshNearbyRequests()
+    }
+
+    fun refreshNearbyRequests() {
+        val current = _filterState.value
+        scope.launch {
+            _filterState.update { it.copy(isLoading = true) }
+            bloodRequestRepository.refreshNearbyRequests(
+                bloodGroup = current.selectedBloodGroup,
+                locationQuery = current.locationQuery
+            ).onFailure { err ->
+                _errorMessage.value = err.message ?: "Unable to load nearby requests."
+            }
+            _filterState.update { it.copy(isLoading = false) }
+        }
+    }
+
+    fun openRequestDetail(requestId: String) {
+        _selectedRequestId.value = requestId
+        _coordinationState.value = CoordinationUiState()
+        scope.launch {
+            bloodRequestRepository.refreshRequestUpdates(requestId)
+        }
+    }
+
+    fun closeRequestDetail() {
+        _selectedRequestId.value = null
+    }
+
+    fun onResponseStatusChange(status: DonorResponseStatus) {
+        _coordinationState.update { it.copy(responseStatus = status, errorMessage = null, feedbackMessage = null) }
+    }
+
+    fun onUnitsCommittedChange(value: String) {
+        _coordinationState.update { it.copy(unitsCommittedText = value, errorMessage = null, feedbackMessage = null) }
+    }
+
+    fun onResponseMessageChange(value: String) {
+        _coordinationState.update { it.copy(responseMessage = value, errorMessage = null, feedbackMessage = null) }
+    }
+
+    fun submitDonorResponse(requestId: String) {
+        val current = _coordinationState.value
+        val units = if (current.responseStatus == DonorResponseStatus.DECLINED) {
+            0
+        } else {
+            val error = Validators.validateDonationUnits(current.unitsCommittedText)
+            if (error != null) {
+                _coordinationState.update { it.copy(errorMessage = error) }
+                return
+            }
+            current.unitsCommittedText.trim().toInt()
+        }
+
+        _coordinationState.update { it.copy(isSubmitting = true, errorMessage = null, feedbackMessage = null) }
+        scope.launch {
+            bloodRequestRepository.respondToRequest(
+                requestId = requestId,
+                status = current.responseStatus,
+                unitsCommitted = units,
+                message = current.responseMessage
+            ).fold(
+                onSuccess = {
+                    _coordinationState.update {
+                        it.copy(
+                            isSubmitting = false,
+                            responseMessage = "",
+                            feedbackMessage = "Response recorded (${current.responseStatus.displayName})."
+                        )
+                    }
+                },
+                onFailure = { err ->
+                    _coordinationState.update {
+                        it.copy(
+                            isSubmitting = false,
+                            errorMessage = err.message ?: "Unable to submit donor response."
+                        )
+                    }
+                }
+            )
+        }
+    }
+
+    fun onProgressTitleChange(value: String) {
+        _coordinationState.update { it.copy(progressTitle = value, errorMessage = null, feedbackMessage = null) }
+    }
+
+    fun onProgressDescriptionChange(value: String) {
+        _coordinationState.update { it.copy(progressDescription = value, errorMessage = null, feedbackMessage = null) }
+    }
+
+    fun onProgressStatusChange(status: RequestStatus?) {
+        _coordinationState.update { it.copy(progressStatus = status) }
+    }
+
+    fun submitProgressUpdate(requestId: String) {
+        val current = _coordinationState.value
+        val titleErr = Validators.validateMinLength(current.progressTitle, 2, "Update title")
+        val descErr = Validators.validateMinLength(current.progressDescription, 3, "Update details")
+        if (titleErr != null || descErr != null) {
+            _coordinationState.update { it.copy(errorMessage = titleErr ?: descErr) }
+            return
+        }
+
+        _coordinationState.update { it.copy(isSubmitting = true, errorMessage = null, feedbackMessage = null) }
+        scope.launch {
+            bloodRequestRepository.addProgressUpdate(
+                requestId = requestId,
+                title = current.progressTitle,
+                description = current.progressDescription,
+                newStatus = current.progressStatus
+            ).fold(
+                onSuccess = {
+                    _coordinationState.update {
+                        it.copy(
+                            isSubmitting = false,
+                            progressTitle = "",
+                            progressDescription = "",
+                            progressStatus = null,
+                            feedbackMessage = "Progress update posted."
+                        )
+                    }
+                },
+                onFailure = { err ->
+                    _coordinationState.update {
+                        it.copy(
+                            isSubmitting = false,
+                            errorMessage = err.message ?: "Unable to post update."
+                        )
+                    }
+                }
+            )
+        }
     }
 
     fun refreshRequests() {

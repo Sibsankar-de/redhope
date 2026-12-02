@@ -44,3 +44,12 @@ export type SubmitVerificationDto = z.infer<typeof submitVerificationSchema>;
 export type DiscoverOrganizationsQuery = z.infer<
   typeof discoverOrganizationsQuerySchema
 >;
+
+export const operationalReportQuerySchema = z.object({
+  fromDate: z.coerce.date().optional(),
+  toDate: z.coerce.date().optional(),
+});
+
+export type OperationalReportQuery = z.infer<
+  typeof operationalReportQuerySchema
+>;

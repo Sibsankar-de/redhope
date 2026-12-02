@@ -1,20 +1,29 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { calculateDistanceKm } from '../../common/geo/haversine.js';
 import {
   AvailabilityStatus,
   BloodRequestStatus,
+  CampRegistrationStatus,
+  CampStatus,
+  CampaignStatus,
+  ResponseStatus,
   VerificationStatus,
 } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { OrganizationAccessService } from './organization-access.service.js';
 import type {
   DiscoverOrganizationsQuery,
+  OperationalReportQuery,
   SubmitVerificationDto,
   UpdateOrganizationDto,
 } from './schemas/organizations.schemas.js';
 
 @Injectable()
 export class OrganizationsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly orgAccess?: OrganizationAccessService,
+  ) {}
 
   async getMyOrganization(ownerId: string) {
     const organization = await this.prisma.organization.findUnique({
@@ -266,5 +275,178 @@ export class OrganizationsService {
     }
 
     return organization;
+  }
+
+  async getOperationalReport(actorId: string, query: OperationalReportQuery) {
+    const organization = this.orgAccess
+      ? (await this.orgAccess.resolveForUser(actorId, 'VIEW_REPORTS'))
+          .organization
+      : await this.prisma.organization.findUnique({
+          where: { ownerId: actorId },
+          select: { id: true, name: true },
+        });
+
+    if (!organization) {
+      throw new NotFoundException('Organization profile not found');
+    }
+
+    const toDate = query.toDate ?? new Date();
+    const fromDate =
+      query.fromDate ??
+      new Date(toDate.getTime() - 30 * 24 * 60 * 60 * 1000);
+    const dateRange = { gte: fromDate, lte: toDate };
+
+    const [
+      responses,
+      distributedCount,
+      donations,
+      camps,
+      campaigns,
+      inventories,
+      inventoryUpdatesInPeriod,
+    ] = await Promise.all([
+      this.prisma.bloodRequestResponse.findMany({
+        where: {
+          organizationId: organization.id,
+          createdAt: dateRange,
+        },
+        select: { status: true, unitsOffered: true },
+      }),
+      this.prisma.bloodRequestDistribution.count({
+        where: {
+          organizationId: organization.id,
+          notifiedAt: dateRange,
+        },
+      }),
+      this.prisma.donationRecord.findMany({
+        where: {
+          organizationId: organization.id,
+          donationDate: dateRange,
+        },
+        select: { bloodGroup: true, unitsDonated: true },
+      }),
+      this.prisma.donationCamp.findMany({
+        where: {
+          organizationId: organization.id,
+          startTime: dateRange,
+        },
+        select: {
+          status: true,
+          registrations: {
+            select: { status: true },
+          },
+        },
+      }),
+      this.prisma.campaign.findMany({
+        where: { organizationId: organization.id },
+        select: { status: true, goalUnits: true, collectedUnits: true },
+      }),
+      this.prisma.bloodInventory.findMany({
+        where: { organizationId: organization.id },
+        select: { unitsAvailable: true, status: true },
+      }),
+      this.prisma.inventoryHistory.count({
+        where: {
+          organizationId: organization.id,
+          createdAt: dateRange,
+        },
+      }),
+    ]);
+
+    const acceptedCount = responses.filter(
+      (r) => r.status === ResponseStatus.ACCEPTED,
+    ).length;
+    const fulfilledCount = responses.filter(
+      (r) => r.status === ResponseStatus.FULFILLED,
+    ).length;
+    const partiallyFulfilledCount = responses.filter(
+      (r) => r.status === ResponseStatus.PARTIALLY_FULFILLED,
+    ).length;
+    const rejectedCount = responses.filter(
+      (r) => r.status === ResponseStatus.REJECTED,
+    ).length;
+
+    const donationsByBloodGroup: Record<string, number> = {};
+    let totalUnitsCollected = 0;
+    for (const don of donations) {
+      totalUnitsCollected += don.unitsDonated;
+      donationsByBloodGroup[don.bloodGroup] =
+        (donationsByBloodGroup[don.bloodGroup] ?? 0) + don.unitsDonated;
+    }
+
+    const allCampRegs = camps.flatMap((c) => c.registrations);
+
+    return {
+      organizationId: organization.id,
+      period: { fromDate, toDate },
+      requests: {
+        distributedCount,
+        totalResponded: responses.length,
+        acceptedCount,
+        fulfilledCount,
+        partiallyFulfilledCount,
+        rejectedCount,
+        fulfilmentRate:
+          responses.length > 0
+            ? Number(
+                (
+                  ((fulfilledCount + partiallyFulfilledCount) /
+                    responses.length) *
+                  100
+                ).toFixed(1),
+              )
+            : 0,
+      },
+      donations: {
+        totalDonations: donations.length,
+        totalUnitsCollected,
+        byBloodGroup: donationsByBloodGroup,
+      },
+      camps: {
+        totalCamps: camps.length,
+        upcomingCamps: camps.filter((c) => c.status === CampStatus.UPCOMING)
+          .length,
+        completedCamps: camps.filter((c) => c.status === CampStatus.COMPLETED)
+          .length,
+        totalRegistrations: allCampRegs.length,
+        checkedInCount: allCampRegs.filter(
+          (r) =>
+            r.status === CampRegistrationStatus.CHECKED_IN ||
+            r.status === CampRegistrationStatus.DONATED,
+        ).length,
+        donatedAtCampCount: allCampRegs.filter(
+          (r) => r.status === CampRegistrationStatus.DONATED,
+        ).length,
+      },
+      campaigns: {
+        totalCampaigns: campaigns.length,
+        activeCampaigns: campaigns.filter(
+          (c) => c.status === CampaignStatus.ACTIVE,
+        ).length,
+        totalGoalUnits: campaigns.reduce(
+          (sum, c) => sum + (c.goalUnits ?? 0),
+          0,
+        ),
+        totalCollectedUnits: campaigns.reduce(
+          (sum, c) => sum + c.collectedUnits,
+          0,
+        ),
+      },
+      inventory: {
+        totalUnitsAvailable: inventories.reduce(
+          (sum, i) => sum + i.unitsAvailable,
+          0,
+        ),
+        lowOrCriticalCount: inventories.filter(
+          (i) =>
+            i.status === AvailabilityStatus.LOW ||
+            i.status === AvailabilityStatus.CRITICAL,
+        ).length,
+        outOfStockCount: inventories.filter(
+          (i) => i.status === AvailabilityStatus.OUT_OF_STOCK,
+        ).length,
+        updatesInPeriod: inventoryUpdatesInPeriod,
+      },
+    };
   }
 }

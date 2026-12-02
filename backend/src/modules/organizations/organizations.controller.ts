@@ -6,9 +6,11 @@ import { UserRole } from '../../generated/prisma/client.js';
 import { OrganizationsService } from './organizations.service.js';
 import {
   discoverOrganizationsQuerySchema,
+  operationalReportQuerySchema,
   submitVerificationSchema,
   updateOrganizationSchema,
   type DiscoverOrganizationsQuery,
+  type OperationalReportQuery,
   type SubmitVerificationDto,
   type UpdateOrganizationDto,
 } from './schemas/organizations.schemas.js';
@@ -45,6 +47,16 @@ export class OrganizationsController {
   @Get('me/dashboard')
   getMyDashboard(@CurrentUser() user: AuthenticatedUser) {
     return this.organizationsService.getMyDashboard(user.id);
+  }
+
+  @Roles(UserRole.ORGANIZATION)
+  @Get('me/reports')
+  getOperationalReport(
+    @CurrentUser() user: AuthenticatedUser,
+    @Query({ schema: operationalReportQuerySchema })
+    query: OperationalReportQuery,
+  ) {
+    return this.organizationsService.getOperationalReport(user.id, query);
   }
 
   @Public()

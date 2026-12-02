@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="com.redhope.app.RemoteRepositoriesTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-01T20:05:33.197Z" hostname="Sibsankar-Aspire-UBUNTU" time="0.456">
+<testsuite name="com.redhope.app.RemoteRepositoriesTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-02T16:05:03.269Z" hostname="Sibsankar-Aspire-UBUNTU" time="0.188">
   <properties/>
-  <testcase name="organization repository calls blood search and organization detail endpoints" classname="com.redhope.app.RemoteRepositoriesTest" time="0.244"/>
-  <testcase name="login stores token, fetches donor profile, and updates currentUser" classname="com.redhope.app.RemoteRepositoriesTest" time="0.059"/>
-  <testcase name="blood request and notification repositories sync with backend endpoints" classname="com.redhope.app.RemoteRepositoriesTest" time="0.153"/>
+  <testcase name="organization repository calls blood search and organization detail endpoints" classname="com.redhope.app.RemoteRepositoriesTest" time="0.006"/>
+  <testcase name="login stores token, fetches donor profile, and updates currentUser" classname="com.redhope.app.RemoteRepositoriesTest" time="0.048"/>
+  <testcase name="blood request and notification repositories sync with backend endpoints" classname="com.redhope.app.RemoteRepositoriesTest" time="0.132"/>
   <system-out><![CDATA[]]></system-out>
   <system-err><![CDATA[]]></system-err>
 </testsuite>
