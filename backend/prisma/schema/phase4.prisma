@@ -1,0 +1,216 @@
+enum PartnershipType {
+  BLOOD_TRANSFER
+  CAMP_COLLABORATION
+  SUPPLY_NETWORK
+  NGO_OUTREACH
+  HOSPITAL_NETWORK
+  GOVERNMENT_HEALTH_SYNC
+}
+
+enum PartnershipStatus {
+  PENDING
+  ACTIVE
+  REJECTED
+  ENDED
+}
+
+enum CollaborationType {
+  BLOOD_UNIT_TRANSFER
+  JOINT_CAMP
+  EMERGENCY_BACKUP
+  OUTREACH_SUPPORT
+}
+
+enum CollaborationStatus {
+  PENDING
+  ACCEPTED
+  FULFILLED
+  DECLINED
+}
+
+enum ExternalSourceType {
+  BLOOD_BANK_NETWORK
+  HOSPITAL_SYSTEM
+  GOVERNMENT_PORTAL
+  NGO_REGISTRY
+}
+
+enum VolunteerStatus {
+  PENDING
+  APPROVED
+  ACTIVE
+  COMPLETED
+  DECLINED
+}
+
+enum ReportTargetType {
+  BLOOD_REQUEST
+  ORGANIZATION
+}
+
+enum AbuseReportReason {
+  FAKE_REQUEST
+  SPAM
+  HARASSMENT
+  INCORRECT_INVENTORY
+  IMPERSONATION
+  OTHER
+}
+
+enum ReportResolutionStatus {
+  OPEN
+  UNDER_REVIEW
+  RESOLVED
+  DISMISSED
+}
+
+enum FeedbackCategory {
+  ORGANIZATION
+  CAMP
+  REQUEST_EXPERIENCE
+  PLATFORM
+  ACCESSIBILITY
+}
+
+enum FeedbackStatus {
+  PUBLISHED
+  UNDER_REVIEW
+  HIDDEN
+}
+
+model InventoryLot {
+  id             String     @id @default(cuid())
+  organizationId String
+  bloodGroup     BloodGroup
+  units          Int
+  lotCode        String?
+  collectedAt    DateTime   @default(now())
+  expiresAt      DateTime
+  notes          String?
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, expiresAt])
+  @@index([organizationId, bloodGroup])
+}
+
+model OrganizationPartnership {
+  id             String            @id @default(cuid())
+  initiatorOrgId String
+  receiverOrgId  String
+  type           PartnershipType
+  status         PartnershipStatus @default(PENDING)
+  notes          String?
+  respondedAt    DateTime?
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+
+  initiatorOrg Organization @relation("PartnershipInitiator", fields: [initiatorOrgId], references: [id], onDelete: Cascade)
+  receiverOrg  Organization @relation("PartnershipReceiver", fields: [receiverOrgId], references: [id], onDelete: Cascade)
+
+  @@unique([initiatorOrgId, receiverOrgId, type])
+  @@index([receiverOrgId, status])
+}
+
+model CollaborationRequest {
+  id             String              @id @default(cuid())
+  senderOrgId    String
+  receiverOrgId  String
+  type           CollaborationType
+  bloodGroup     BloodGroup?
+  unitsRequested Int?
+  title          String
+  message        String
+  status         CollaborationStatus @default(PENDING)
+  responseNote   String?
+  respondedAt    DateTime?
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+
+  senderOrg   Organization @relation("CollaborationSender", fields: [senderOrgId], references: [id], onDelete: Cascade)
+  receiverOrg Organization @relation("CollaborationReceiver", fields: [receiverOrgId], references: [id], onDelete: Cascade)
+
+  @@index([receiverOrgId, status])
+  @@index([senderOrgId, status])
+}
+
+model ExternalAvailabilitySource {
+  id           String             @id @default(cuid())
+  name         String
+  providerType ExternalSourceType
+  region       String
+  endpointUrl  String?
+  isActive     Boolean            @default(true)
+  lastSyncedAt DateTime?
+  syncStatus   String             @default("IDLE")
+  snapshotJson Json?
+  createdById  String?
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+
+  @@index([region, isActive])
+}
+
+model VolunteerParticipation {
+  id              String          @id @default(cuid())
+  userId          String
+  organizationId  String?
+  campaignId      String?
+  campId          String?
+  role            String
+  availability    String?
+  languages       String[]        @default(["en"])
+  isRuralOutreach Boolean         @default(false)
+  hoursLogged     Int             @default(0)
+  status          VolunteerStatus @default(PENDING)
+  notes           String?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organization Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+
+  @@index([userId, status])
+  @@index([organizationId, status])
+}
+
+model AbuseReport {
+  id             String                 @id @default(cuid())
+  reporterId     String
+  targetType     ReportTargetType
+  targetId       String
+  reason         AbuseReportReason
+  details        String
+  status         ReportResolutionStatus @default(OPEN)
+  resolutionNote String?
+  resolvedById   String?
+  resolvedAt     DateTime?
+  createdAt      DateTime               @default(now())
+  updatedAt      DateTime               @updatedAt
+
+  reporter User @relation(fields: [reporterId], references: [id], onDelete: Cascade)
+
+  @@index([status, createdAt])
+  @@index([targetType, targetId])
+}
+
+model CommunityFeedback {
+  id             String           @id @default(cuid())
+  userId         String
+  organizationId String?
+  category       FeedbackCategory
+  referenceId    String?
+  rating         Int
+  comment        String
+  status         FeedbackStatus   @default(PUBLISHED)
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organization Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+
+  @@index([category, status])
+  @@index([organizationId, status])
+}

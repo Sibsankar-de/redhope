@@ -27,9 +27,12 @@ model DonationCamp {
   startTime      DateTime
   endTime        DateTime
   capacity       Int?
-  status         CampStatus @default(UPCOMING)
-  contactPhone   String?
-  createdById    String?
+  status             CampStatus @default(UPCOMING)
+  contactPhone       String?
+  isRuralOutreach    Boolean    @default(false)
+  region             String?
+  supportedLanguages String[]   @default(["en"])
+  createdById        String?
   createdAt      DateTime   @default(now())
   updatedAt      DateTime   @updatedAt
 

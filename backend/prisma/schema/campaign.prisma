@@ -17,8 +17,12 @@ model Campaign {
   state            String?
   startDate        DateTime
   endDate          DateTime
-  status           CampaignStatus @default(ACTIVE)
-  createdById      String?
+  status             CampaignStatus @default(ACTIVE)
+  isRuralOutreach    Boolean        @default(false)
+  region             String?
+  initiativeType     String         @default("BLOOD_DRIVE")
+  supportedLanguages String[]       @default(["en"])
+  createdById        String?
   createdAt        DateTime       @default(now())
   updatedAt        DateTime       @updatedAt
 

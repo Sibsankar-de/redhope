@@ -13,32 +13,47 @@ import type {
   CampStatus,
   Campaign,
   CampaignStatus,
+  CollaborationStatus,
+  CommunityFeedback,
   CreateCampInput,
   CreateCampRegistrationInput,
   CreateCampaignInput,
+  CreateCollaborationInput,
   CreateDonationRecordInput,
   CreateDonorInput,
+  CreatePartnerInput,
   CreateStaffInput,
   DonationCamp,
   DonationRecord,
   Donor,
   DonorCoordination,
   DonorCoordinationStatus,
+  EcosystemPartner,
+  ExternalDataSource,
+  InterOrgCollaboration,
   InventoryHistoryEntry,
+  OrganizationAnalyticsReport,
   OrganizationDashboard,
   OrganizationProfile,
   OrganizationRegistrationInput,
   PaginatedResponse,
+  PartnershipStatus,
   PermissionKey,
+  RegionalOutreachZone,
   RequestCoordinationNote,
+  RequestIntegrityFlag,
+  RequestModerationStatus,
   ResponseStatus,
   RolePermissionMatrix,
   StaffMember,
   StaffRole,
   UpdateCampInput,
   UpdateCampaignInput,
+  UpdateFeedbackInput,
   UpdateOrganizationInput,
   UpdateStaffInput,
+  VerificationCheckStatus,
+  VerificationChecklistItem,
   VerificationStatus,
 } from "./types";
 
@@ -185,4 +200,49 @@ export interface AiAssistantRepository {
   askJyoti(query: string): Promise<AiMessage>;
   getConversationHistory(): Promise<AiMessage[]>;
   clearConversationHistory(): Promise<void>;
+}
+
+export interface AnalyticsRepository {
+  getOrganizationAnalytics(): Promise<OrganizationAnalyticsReport>;
+}
+
+export interface EcosystemRepository {
+  listPartners(): Promise<EcosystemPartner[]>;
+  createPartner(input: CreatePartnerInput): Promise<EcosystemPartner>;
+  updatePartnerStatus(
+    id: string,
+    status: PartnershipStatus,
+  ): Promise<EcosystemPartner>;
+  listCollaborations(): Promise<InterOrgCollaboration[]>;
+  createCollaboration(
+    input: CreateCollaborationInput,
+  ): Promise<InterOrgCollaboration>;
+  updateCollaborationStatus(
+    id: string,
+    status: CollaborationStatus,
+  ): Promise<InterOrgCollaboration>;
+  listExternalSources(): Promise<ExternalDataSource[]>;
+  syncExternalSource(id: string): Promise<ExternalDataSource>;
+  toggleExternalSource(id: string, isEnabled: boolean): Promise<ExternalDataSource>;
+  listRegionalZones(): Promise<RegionalOutreachZone[]>;
+}
+
+export interface TrustRepository {
+  listVerificationChecklist(): Promise<VerificationChecklistItem[]>;
+  updateVerificationCheck(
+    id: string,
+    status: VerificationCheckStatus,
+    notes?: string,
+  ): Promise<VerificationChecklistItem>;
+  listRequestFlags(): Promise<RequestIntegrityFlag[]>;
+  moderateRequestFlag(
+    id: string,
+    status: RequestModerationStatus,
+    reviewerNotes?: string,
+  ): Promise<RequestIntegrityFlag>;
+  listCommunityFeedback(): Promise<CommunityFeedback[]>;
+  updateFeedback(
+    id: string,
+    input: UpdateFeedbackInput,
+  ): Promise<CommunityFeedback>;
 }

@@ -585,3 +585,248 @@ export interface AiInsightsResponse {
   insights: AiInsight[];
   summary: AiSnapshotSummary;
 }
+
+export interface BloodAvailabilityTrendPoint {
+  bloodGroup: BloodGroup;
+  currentUnits: number;
+  netDelta: number;
+  restockedUnits: number;
+  dispatchedUnits: number;
+  status: AvailabilityStatus;
+  lastUpdatedAt: string | null;
+  isStale: boolean;
+}
+
+export interface InventoryMovementSummary {
+  totalRestocked: number;
+  totalDispatched: number;
+  netChange: number;
+  totalEvents: number;
+  staleGroupsCount: number;
+}
+
+export type ExpiryRiskLevel = "LOW" | "MODERATE" | "HIGH";
+
+export interface ExpiryRiskItem {
+  bloodGroup: BloodGroup;
+  unitsAvailable: number;
+  daysSinceUpdate: number;
+  riskLevel: ExpiryRiskLevel;
+  recommendation: string;
+}
+
+export interface DonationStatistics {
+  totalDonations: number;
+  totalUnits: number;
+  byType: Record<DonationType, number>;
+  repeatDonorRate: number;
+  averageUnitsPerDonation: number;
+}
+
+export interface RequestFulfilmentAnalytics {
+  totalRequests: number;
+  openCount: number;
+  fulfilledCount: number;
+  partiallyFulfilledCount: number;
+  fulfilmentRate: number;
+  byUrgency: Record<
+    RequestUrgency,
+    { total: number; fulfilled: number; unitsRequired: number }
+  >;
+}
+
+export interface CampAnalyticsItem {
+  id: string;
+  title: string;
+  city: string;
+  status: CampStatus;
+  registeredCount: number;
+  capacity: number;
+  collectedUnits: number;
+  targetUnits: number;
+  utilizationRate: number;
+  conversionRate: number;
+}
+
+export interface OrganizationPerformanceScore {
+  overallScore: number;
+  stockHealthScore: number;
+  fulfilmentScore: number;
+  dataFreshnessScore: number;
+  communityScore: number;
+  grade: "A" | "B" | "C" | "D";
+}
+
+export interface OrganizationAnalyticsReport {
+  organizationName: string;
+  generatedAt: string;
+  availabilityTrends: BloodAvailabilityTrendPoint[];
+  movementSummary: InventoryMovementSummary;
+  expiryRisks: ExpiryRiskItem[];
+  donationStats: DonationStatistics;
+  fulfilmentAnalytics: RequestFulfilmentAnalytics;
+  campAnalytics: CampAnalyticsItem[];
+  performanceScore: OrganizationPerformanceScore;
+  activeCampaignsCount: number;
+  eligibleDonorsCount: number;
+}
+
+export type PartnerTier = "STRATEGIC" | "REGIONAL" | "COMMUNITY";
+export type PartnershipStatus = "ACTIVE" | "MOU_PENDING" | "PAUSED";
+
+export interface EcosystemPartner {
+  id: string;
+  organizationName: string;
+  type: OrganizationType;
+  city: string;
+  state: string;
+  isRuralOutreach: boolean;
+  tier: PartnerTier;
+  status: PartnershipStatus;
+  sharedBloodGroups: BloodGroup[];
+  contactEmail: string;
+  contactPhone: string;
+  lastSyncedAt: string;
+  reliabilityScore: number;
+}
+
+export interface CreatePartnerInput {
+  organizationName: string;
+  type: OrganizationType;
+  city: string;
+  state: string;
+  isRuralOutreach: boolean;
+  tier: PartnerTier;
+  sharedBloodGroups: BloodGroup[];
+  contactEmail: string;
+  contactPhone: string;
+}
+
+export type CollaborationDirection = "INCOMING" | "OUTGOING";
+export type CollaborationStatus =
+  | "OPEN"
+  | "ACCEPTED"
+  | "IN_TRANSIT"
+  | "COMPLETED"
+  | "DECLINED";
+
+export interface InterOrgCollaboration {
+  id: string;
+  partnerId: string;
+  partnerName: string;
+  direction: CollaborationDirection;
+  bloodGroup: BloodGroup;
+  units: number;
+  urgency: RequestUrgency;
+  status: CollaborationStatus;
+  notes: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateCollaborationInput {
+  partnerId: string;
+  partnerName: string;
+  direction: CollaborationDirection;
+  bloodGroup: BloodGroup;
+  units: number;
+  urgency: RequestUrgency;
+  notes?: string;
+}
+
+export type ExternalSourceType =
+  | "GOVERNMENT_REGISTRY"
+  | "HOSPITAL_LIMS"
+  | "STATE_BLOOD_COUNCIL"
+  | "NGO_FEED";
+
+export type ExternalSourceStatus = "CONNECTED" | "DEGRADED" | "DISCONNECTED";
+
+export interface ExternalDataSource {
+  id: string;
+  name: string;
+  sourceType: ExternalSourceType;
+  endpointLabel: string;
+  status: ExternalSourceStatus;
+  lastSyncAt: string;
+  freshnessMinutes: number;
+  recordsSynced: number;
+  isEnabled: boolean;
+}
+
+export type RegionalCoverageTier =
+  | "RURAL_UNDERSERVED"
+  | "SEMI_URBAN"
+  | "URBAN";
+
+export interface RegionalOutreachZone {
+  id: string;
+  regionName: string;
+  state: string;
+  coverageTier: RegionalCoverageTier;
+  activeCampsCount: number;
+  partnerOrgsCount: number;
+  populationReached: number;
+  priorityLevel: "HIGH" | "MEDIUM" | "STANDARD";
+}
+
+export type VerificationCheckStatus = "VERIFIED" | "PENDING" | "EXPIRED";
+
+export interface VerificationChecklistItem {
+  id: string;
+  label: string;
+  category: "LICENSING" | "COLD_CHAIN" | "EMERGENCY_SLA" | "DATA_HYGIENE";
+  status: VerificationCheckStatus;
+  verifiedAt: string | null;
+  notes: string | null;
+}
+
+export type RequestFlagReason =
+  | "DUPLICATE_PATTERN"
+  | "HIGH_UNIT_ANOMALY"
+  | "UNVERIFIED_CONTACT"
+  | "COMMUNITY_REPORTED";
+
+export type RequestModerationStatus =
+  | "PENDING_REVIEW"
+  | "VERIFIED_SAFE"
+  | "FLAGGED_BLOCKED";
+
+export interface RequestIntegrityFlag {
+  id: string;
+  requestId: string;
+  patientName: string;
+  bloodGroup: BloodGroup;
+  unitsRequired: number;
+  city: string;
+  reason: RequestFlagReason;
+  riskScore: number;
+  status: RequestModerationStatus;
+  reviewerNotes: string | null;
+  flaggedAt: string;
+  updatedAt: string;
+}
+
+export type FeedbackAuthorType = "DONOR" | "PATIENT_FAMILY" | "PARTNER_ORG";
+export type FeedbackStatus = "OPEN" | "ACKNOWLEDGED" | "RESOLVED";
+
+export interface CommunityFeedback {
+  id: string;
+  authorName: string;
+  authorType: FeedbackAuthorType;
+  rating: number;
+  category:
+    | "AVAILABILITY_ACCURACY"
+    | "RESPONSE_SPEED"
+    | "CAMP_EXPERIENCE"
+    | "STAFF_SUPPORT";
+  comment: string;
+  status: FeedbackStatus;
+  orgReply: string | null;
+  createdAt: string;
+}
+
+export interface UpdateFeedbackInput {
+  status: FeedbackStatus;
+  orgReply?: string;
+}

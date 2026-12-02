@@ -13,6 +13,13 @@ enum VerificationStatus {
   SUSPENDED
 }
 
+enum VerificationTier {
+  BASIC
+  LICENSE_VERIFIED
+  GOVT_PARTNER
+  TRUSTED_NETWORK
+}
+
 enum OrganizationStaffRole {
   OWNER
   ADMIN
@@ -38,22 +45,32 @@ model Organization {
   licenseNumber      String?
   operatingHours     String?
   verificationStatus VerificationStatus @default(PENDING)
+  verificationTier   VerificationTier   @default(BASIC)
   verificationNotes  String?
   verifiedAt         DateTime?
+  isRuralOutreach    Boolean            @default(false)
+  supportedLanguages String[]           @default(["en"])
   createdAt          DateTime           @default(now())
   updatedAt          DateTime           @updatedAt
 
-  owner               User                       @relation(fields: [ownerId], references: [id], onDelete: Cascade)
-  inventories         BloodInventory[]
-  inventoryHistories  InventoryHistory[]
-  managedDonors       Donor[]
-  requestResponses    BloodRequestResponse[]
-  targetedRequests    BloodRequest[]
-  staffMembers        OrganizationStaff[]
-  donationRecords     DonationRecord[]
-  camps               DonationCamp[]
-  campaigns           Campaign[]
-  distributedRequests BloodRequestDistribution[]
+  owner                  User                        @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  inventories            BloodInventory[]
+  inventoryHistories     InventoryHistory[]
+  inventoryLots          InventoryLot[]
+  managedDonors          Donor[]
+  requestResponses       BloodRequestResponse[]
+  targetedRequests       BloodRequest[]
+  staffMembers           OrganizationStaff[]
+  donationRecords        DonationRecord[]
+  camps                  DonationCamp[]
+  campaigns              Campaign[]
+  distributedRequests    BloodRequestDistribution[]
+  initiatedPartnerships  OrganizationPartnership[]   @relation("PartnershipInitiator")
+  receivedPartnerships   OrganizationPartnership[]   @relation("PartnershipReceiver")
+  outgoingCollaborations CollaborationRequest[]      @relation("CollaborationSender")
+  incomingCollaborations CollaborationRequest[]      @relation("CollaborationReceiver")
+  volunteerApplications  VolunteerParticipation[]
+  communityFeedbacks     CommunityFeedback[]
 
   @@index([city])
   @@index([verificationStatus])

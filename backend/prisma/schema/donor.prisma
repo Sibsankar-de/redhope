@@ -16,6 +16,9 @@ model Donor {
   latitude         Float?
   longitude        Float?
   medicalNotes     String?
+  isVerifiedDonor  Boolean    @default(false)
+  verifiedByOrgId  String?
+  verifiedAt       DateTime?
   createdAt        DateTime   @default(now())
   updatedAt        DateTime   @updatedAt
 

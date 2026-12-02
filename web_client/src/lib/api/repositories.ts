@@ -1,16 +1,20 @@
+import { buildOrganizationAnalyticsReport } from "@/domain/analytics";
 import type {
   AdminRepository,
   AiAssistantRepository,
+  AnalyticsRepository,
   AuthRepository,
   BloodRequestRepository,
   CampRepository,
   CampaignRepository,
   DonationRecordRepository,
   DonorRepository,
+  EcosystemRepository,
   InventoryRepository,
   OrganizationRepository,
   RequestCoordinationRepository,
   StaffRepository,
+  TrustRepository,
 } from "@/domain/repositories";
 import type {
   AiOperationalSnapshot,
@@ -41,6 +45,25 @@ import type {
 } from "@/domain/types";
 import { localPhase2Store } from "@/lib/data/phase2-store";
 import { createLocalAiStore } from "@/lib/data/phase3-ai-store";
+import { localPhase4Store } from "@/lib/data/phase4-store";
+import {
+  mapBackendAbuseReport,
+  mapBackendAnalyticsToReport,
+  mapBackendCollaboration,
+  mapBackendExternalSource,
+  mapBackendFeedback,
+  mapBackendOutreachToZones,
+  mapBackendPartnershipToPartner,
+  type BackendAbuseReport,
+  type BackendAnalyticsOverview,
+  type BackendCollaboration,
+  type BackendExpiringInventory,
+  type BackendExternalSource,
+  type BackendFeedbackItem,
+  type BackendInventoryTrends,
+  type BackendOutreachResponse,
+  type BackendPartnership,
+} from "./phase4-mapper";
 import {
   mapBackendInsightsToResponse,
   mapBackendQueryToMessage,
@@ -615,5 +638,229 @@ export const aiAssistantRepository: AiAssistantRepository = {
 
   async clearConversationHistory() {
     localAiStore.clearConversationHistory();
+  },
+};
+
+export const analyticsRepository: AnalyticsRepository = {
+  getOrganizationAnalytics() {
+    return withLocalFallback(
+      async () => {
+        const [overview, trends, expiring] = await Promise.all([
+          fetchJson<BackendAnalyticsOverview>(
+            "/api/v1/analytics/organization/overview?days=30",
+          ),
+          fetchJson<BackendInventoryTrends>(
+            "/api/v1/analytics/organization/inventory-trends?days=30",
+          ),
+          fetchJson<BackendExpiringInventory>(
+            "/api/v1/analytics/organization/expiring-inventory?withinDays=7",
+          ),
+        ]);
+        return mapBackendAnalyticsToReport(overview, trends, expiring);
+      },
+      async () => {
+        const snapshot = await loadOperationalSnapshot();
+        return buildOrganizationAnalyticsReport(snapshot);
+      },
+    );
+  },
+};
+
+export const ecosystemRepository: EcosystemRepository = {
+  listPartners() {
+    return withLocalFallback(
+      async () => {
+        const items = await fetchJson<BackendPartnership[]>(
+          "/api/v1/partnerships/me",
+        );
+        return items.length > 0
+          ? items.map((p) => mapBackendPartnershipToPartner(p))
+          : localPhase4Store.listPartners();
+      },
+      () => localPhase4Store.listPartners(),
+    );
+  },
+  createPartner(input) {
+    return Promise.resolve(localPhase4Store.createPartner(input));
+  },
+  updatePartnerStatus(id, status) {
+    return withLocalFallback(
+      async () => {
+        const backendStatus =
+          status === "ACTIVE"
+            ? "ACTIVE"
+            : status === "PAUSED"
+              ? "ENDED"
+              : "REJECTED";
+        const updated = await fetchJson<BackendPartnership>(
+          `/api/v1/partnerships/${id}/respond`,
+          {
+            method: "PATCH",
+            body: JSON.stringify({ status: backendStatus }),
+          },
+        );
+        return mapBackendPartnershipToPartner(updated);
+      },
+      () => localPhase4Store.updatePartnerStatus(id, status),
+    );
+  },
+  listCollaborations() {
+    return withLocalFallback(
+      async () => {
+        const items = await fetchJson<BackendCollaboration[]>(
+          "/api/v1/partnerships/collaborations/me",
+        );
+        return items.length > 0
+          ? items.map((c) => mapBackendCollaboration(c))
+          : localPhase4Store.listCollaborations();
+      },
+      () => localPhase4Store.listCollaborations(),
+    );
+  },
+  createCollaboration(input) {
+    return withLocalFallback(
+      async () => {
+        const created = await fetchJson<BackendCollaboration>(
+          "/api/v1/partnerships/collaborations",
+          {
+            method: "POST",
+            body: JSON.stringify({
+              receiverOrgId: input.partnerId,
+              type:
+                input.urgency === "CRITICAL"
+                  ? "EMERGENCY_BACKUP"
+                  : "BLOOD_UNIT_TRANSFER",
+              bloodGroup: input.bloodGroup,
+              unitsRequested: input.units,
+              title: `${input.bloodGroup} (${input.units} units) Mutual Aid`,
+              message: input.notes || "Inter-organization mutual aid request",
+            }),
+          },
+        );
+        return mapBackendCollaboration(created);
+      },
+      () => localPhase4Store.createCollaboration(input),
+    );
+  },
+  updateCollaborationStatus(id, status) {
+    return withLocalFallback(
+      async () => {
+        const backendStatus =
+          status === "COMPLETED"
+            ? "FULFILLED"
+            : status === "DECLINED"
+              ? "DECLINED"
+              : "ACCEPTED";
+        const updated = await fetchJson<BackendCollaboration>(
+          `/api/v1/partnerships/collaborations/${id}/respond`,
+          {
+            method: "PATCH",
+            body: JSON.stringify({ status: backendStatus }),
+          },
+        );
+        return mapBackendCollaboration(updated);
+      },
+      () => localPhase4Store.updateCollaborationStatus(id, status),
+    );
+  },
+  listExternalSources() {
+    return withLocalFallback(
+      async () => {
+        const items = await fetchJson<BackendExternalSource[]>(
+          "/api/v1/ecosystem/sources",
+        );
+        return items.length > 0
+          ? items.map(mapBackendExternalSource)
+          : localPhase4Store.listExternalSources();
+      },
+      () => localPhase4Store.listExternalSources(),
+    );
+  },
+  syncExternalSource(id) {
+    return withLocalFallback(
+      async () => {
+        const updated = await fetchJson<BackendExternalSource>(
+          `/api/v1/ecosystem/sources/${id}/sync`,
+          { method: "POST", body: JSON.stringify({ syncStatus: "SYNCED" }) },
+        );
+        return mapBackendExternalSource(updated);
+      },
+      () => localPhase4Store.syncExternalSource(id),
+    );
+  },
+  toggleExternalSource(id, isEnabled) {
+    return Promise.resolve(localPhase4Store.toggleExternalSource(id, isEnabled));
+  },
+  listRegionalZones() {
+    return withLocalFallback(
+      async () => {
+        const res = await fetchJson<BackendOutreachResponse>(
+          "/api/v1/community/outreach",
+        );
+        const zones = mapBackendOutreachToZones(res);
+        return zones.length > 0 ? zones : localPhase4Store.listRegionalZones();
+      },
+      () => localPhase4Store.listRegionalZones(),
+    );
+  },
+};
+
+export const trustRepository: TrustRepository = {
+  listVerificationChecklist() {
+    return Promise.resolve(localPhase4Store.listVerificationChecklist());
+  },
+  updateVerificationCheck(id, status, notes) {
+    return Promise.resolve(
+      localPhase4Store.updateVerificationCheck(id, status, notes),
+    );
+  },
+  listRequestFlags() {
+    return withLocalFallback(
+      async () => {
+        const items = await fetchJson<BackendAbuseReport[]>(
+          "/api/v1/trust/reports",
+        );
+        return items.length > 0
+          ? items.map(mapBackendAbuseReport)
+          : localPhase4Store.listRequestFlags();
+      },
+      () => localPhase4Store.listRequestFlags(),
+    );
+  },
+  moderateRequestFlag(id, status, reviewerNotes) {
+    return withLocalFallback(
+      async () => {
+        const updated = await fetchJson<BackendAbuseReport>(
+          `/api/v1/trust/reports/${id}/resolve`,
+          {
+            method: "PATCH",
+            body: JSON.stringify({
+              status: status === "VERIFIED_SAFE" ? "DISMISSED" : "RESOLVED",
+              flagTarget: status === "FLAGGED_BLOCKED",
+              ...(reviewerNotes ? { resolutionNote: reviewerNotes } : {}),
+            }),
+          },
+        );
+        return mapBackendAbuseReport(updated);
+      },
+      () => localPhase4Store.moderateRequestFlag(id, status, reviewerNotes),
+    );
+  },
+  listCommunityFeedback() {
+    return withLocalFallback(
+      async () => {
+        const res = await fetchJson<
+          { items?: BackendFeedbackItem[] } | BackendFeedbackItem[]
+        >("/api/v1/trust/feedback");
+        const items = Array.isArray(res) ? res : (res.items ?? []);
+        return items.length > 0
+          ? items.map(mapBackendFeedback)
+          : localPhase4Store.listCommunityFeedback();
+      },
+      () => localPhase4Store.listCommunityFeedback(),
+    );
+  },
+  updateFeedback(id, input) {
+    return Promise.resolve(localPhase4Store.updateFeedback(id, input));
   },
 };

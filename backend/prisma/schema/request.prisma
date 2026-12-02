@@ -54,6 +54,10 @@ model BloodRequest {
   notes                String?
   shareCode            String?            @unique
   neededBy             DateTime?
+  isVerifiedRequest    Boolean            @default(false)
+  verifiedByOrgId      String?
+  verifiedAt           DateTime?
+  isFlagged            Boolean            @default(false)
   createdAt            DateTime           @default(now())
   updatedAt            DateTime           @updatedAt
 
