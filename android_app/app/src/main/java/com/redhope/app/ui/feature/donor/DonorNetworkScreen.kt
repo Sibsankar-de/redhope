@@ -1,5 +1,6 @@
 package com.redhope.app.ui.feature.donor
 
+import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -16,12 +17,14 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import com.redhope.app.domain.model.BloodGroup
 import com.redhope.app.domain.model.DonationRecord
 import com.redhope.app.domain.model.DonorEligibilityStatus
 import com.redhope.app.domain.model.DonorMilestone
 import com.redhope.app.domain.model.DonorStats
+import com.redhope.app.domain.model.ShareableDonorBadgeFormatter
 import com.redhope.app.ui.components.BadgeTone
 import com.redhope.app.ui.components.BloodGroupSelector
 import com.redhope.app.ui.components.RedHopeCard
@@ -52,8 +55,10 @@ fun DonorNetworkScreen(
     onLogDonation: () -> Unit,
     onSetDonationReminder: () -> Unit,
     onBack: () -> Unit,
+    donorName: String = "",
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(RedHopeSpacing.md),
@@ -160,6 +165,51 @@ fun DonorNetworkScreen(
                 RedHopeOutlinedButton(
                     text = "Set Donation Reminder",
                     onClick = onSetDonationReminder,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+
+        item {
+            RedHopeCard(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Verified Donor Recognition",
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        Text(
+                            text = stats.recognition.verificationSource,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    RedHopeStatusBadge(
+                        text = stats.recognition.tier.displayName,
+                        tone = if (stats.recognition.isVerified) BadgeTone.SUCCESS else BadgeTone.NEUTRAL
+                    )
+                }
+                Spacer(modifier = Modifier.height(RedHopeSpacing.sm))
+                Text(
+                    text = "Badge ID: ${stats.recognition.badgeCode} • Verified Donations: ${stats.recognition.verifiedDonationsCount}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(RedHopeSpacing.md))
+                RedHopeOutlinedButton(
+                    text = "Share Verified Badge",
+                    onClick = {
+                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_SUBJECT, "RedHope Verified Donor")
+                            putExtra(Intent.EXTRA_TEXT, ShareableDonorBadgeFormatter.format(donorName, stats))
+                        }
+                        context.startActivity(Intent.createChooser(shareIntent, "Share Donor Badge"))
+                    },
                     modifier = Modifier.fillMaxWidth()
                 )
             }

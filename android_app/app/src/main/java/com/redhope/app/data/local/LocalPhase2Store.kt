@@ -293,7 +293,8 @@ class LocalPhase2Store(context: Context) {
             summary = "Supporting district clinics with monthly voluntary donation drives.",
             city = "Pune",
             dateRangeLabel = "Dec 2026 - Jan 2027",
-            participantsCount = 89
+            participantsCount = 89,
+            isRuralOutreach = true
         ),
         CommunityCampaign(
             id = "campaign-3",
@@ -360,7 +361,11 @@ private data class StoredBloodRequest(
     val distanceKm: Double? = null,
     val responders: List<StoredResponder> = emptyList(),
     val progressUpdates: List<StoredProgressUpdate> = emptyList(),
-    val myDonorResponse: String? = null
+    val myDonorResponse: String? = null,
+    val isVerifiedRequest: Boolean = false,
+    val verificationLabel: String = "Community Submitted",
+    val reportCount: Int = 0,
+    val isFlaggedByMe: Boolean = false
 )
 
 @Serializable
@@ -391,7 +396,9 @@ private data class StoredDonationCamp(
     val capacity: Int = 50,
     val isRegistered: Boolean = false,
     val reminderEnabled: Boolean = false,
-    val description: String = ""
+    val description: String = "",
+    val isRuralOutreach: Boolean = false,
+    val partnerBadge: String = "Verified Organizer"
 )
 
 @Serializable
@@ -404,7 +411,8 @@ private data class StoredCampaign(
     val city: String,
     val dateRangeLabel: String,
     val participantsCount: Int = 0,
-    val isJoined: Boolean = false
+    val isJoined: Boolean = false,
+    val isRuralOutreach: Boolean = false
 )
 
 @Serializable
@@ -467,7 +475,11 @@ private fun BloodRequest.toStored() = StoredBloodRequest(
             status = it.status.apiValue
         )
     },
-    myDonorResponse = myDonorResponse?.apiValue
+    myDonorResponse = myDonorResponse?.apiValue,
+    isVerifiedRequest = isVerifiedRequest,
+    verificationLabel = verificationLabel,
+    reportCount = reportCount,
+    isFlaggedByMe = isFlaggedByMe
 )
 
 private fun StoredBloodRequest.toDomain() = BloodRequest(
@@ -509,7 +521,11 @@ private fun StoredBloodRequest.toDomain() = BloodRequest(
             status = RequestStatus.fromApiValue(it.status)
         )
     },
-    myDonorResponse = myDonorResponse?.let { DonorResponseStatus.fromApiValue(it) }
+    myDonorResponse = myDonorResponse?.let { DonorResponseStatus.fromApiValue(it) },
+    isVerifiedRequest = isVerifiedRequest,
+    verificationLabel = verificationLabel,
+    reportCount = reportCount,
+    isFlaggedByMe = isFlaggedByMe
 )
 
 private fun DonationRecord.toStored() = StoredDonationRecord(
@@ -549,7 +565,9 @@ private fun DonationCamp.toStored() = StoredDonationCamp(
     capacity = capacity,
     isRegistered = isRegistered,
     reminderEnabled = reminderEnabled,
-    description = description
+    description = description,
+    isRuralOutreach = isRuralOutreach,
+    partnerBadge = partnerBadge
 )
 
 private fun StoredDonationCamp.toDomain() = DonationCamp(
@@ -567,7 +585,9 @@ private fun StoredDonationCamp.toDomain() = DonationCamp(
     capacity = capacity,
     isRegistered = isRegistered,
     reminderEnabled = reminderEnabled,
-    description = description
+    description = description,
+    isRuralOutreach = isRuralOutreach,
+    partnerBadge = partnerBadge
 )
 
 private fun CommunityCampaign.toStored() = StoredCampaign(
@@ -579,7 +599,8 @@ private fun CommunityCampaign.toStored() = StoredCampaign(
     city = city,
     dateRangeLabel = dateRangeLabel,
     participantsCount = participantsCount,
-    isJoined = isJoined
+    isJoined = isJoined,
+    isRuralOutreach = isRuralOutreach
 )
 
 private fun StoredCampaign.toDomain() = CommunityCampaign(
@@ -591,7 +612,8 @@ private fun StoredCampaign.toDomain() = CommunityCampaign(
     city = city,
     dateRangeLabel = dateRangeLabel,
     participantsCount = participantsCount,
-    isJoined = isJoined
+    isJoined = isJoined,
+    isRuralOutreach = isRuralOutreach
 )
 
 private fun NotificationPreferences.toStored() = StoredNotificationPreferences(

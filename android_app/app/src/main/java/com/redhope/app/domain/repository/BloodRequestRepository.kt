@@ -4,6 +4,7 @@ import com.redhope.app.domain.model.BloodGroup
 import com.redhope.app.domain.model.BloodRequest
 import com.redhope.app.domain.model.CreateBloodRequestInput
 import com.redhope.app.domain.model.DonorResponseStatus
+import com.redhope.app.domain.model.RequestFlagReason
 import com.redhope.app.domain.model.RequestStatus
 import kotlinx.coroutines.flow.StateFlow
 
@@ -38,4 +39,10 @@ interface BloodRequestRepository {
     ): Result<BloodRequest>
 
     suspend fun refreshRequestUpdates(requestId: String): Result<Unit> = Result.success(Unit)
+
+    suspend fun flagRequest(
+        requestId: String,
+        reason: RequestFlagReason,
+        details: String = ""
+    ): Result<BloodRequest> = Result.failure(UnsupportedOperationException("Flagging not supported"))
 }

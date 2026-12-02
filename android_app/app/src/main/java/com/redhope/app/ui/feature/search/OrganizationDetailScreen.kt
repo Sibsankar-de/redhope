@@ -24,7 +24,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import com.redhope.app.domain.model.BloodAvailability
+import com.redhope.app.domain.model.DataFreshnessLevel
 import com.redhope.app.domain.model.Organization
+import com.redhope.app.domain.model.VerificationTier
 import com.redhope.app.ui.components.BadgeTone
 import com.redhope.app.ui.components.RedHopeCard
 import com.redhope.app.ui.components.RedHopeDivider
@@ -39,6 +41,7 @@ fun OrganizationDetailScreen(
     organization: Organization,
     onBack: () -> Unit,
     onRequestBloodClick: (Organization) -> Unit,
+    onGiveFeedbackClick: (Organization) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -83,13 +86,25 @@ fun OrganizationDetailScreen(
         item {
             RedHopeCard(modifier = Modifier.fillMaxWidth()) {
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(RedHopeSpacing.sm),
+                    horizontalArrangement = Arrangement.spacedBy(RedHopeSpacing.xs),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     if (organization.isVerified) {
-                        RedHopeStatusBadge(text = "Verified Organization", tone = BadgeTone.INFO)
+                        val tierTone = when (organization.verificationTier) {
+                            VerificationTier.GOVT_AUTHORISED -> BadgeTone.SUCCESS
+                            else -> BadgeTone.INFO
+                        }
+                        RedHopeStatusBadge(text = organization.verificationTier.displayName, tone = tierTone)
                     }
-                    RedHopeStatusBadge(text = organization.updatedAtLabel, tone = BadgeTone.NEUTRAL)
+                    val freshnessTone = when (organization.freshnessLevel) {
+                        DataFreshnessLevel.LIVE -> BadgeTone.SUCCESS
+                        DataFreshnessLevel.RECENT -> BadgeTone.INFO
+                        DataFreshnessLevel.STALE -> BadgeTone.WARNING
+                    }
+                    RedHopeStatusBadge(
+                        text = "${organization.freshnessLevel.displayName} • ${organization.updatedAtLabel}",
+                        tone = freshnessTone
+                    )
                 }
 
                 Spacer(modifier = Modifier.height(RedHopeSpacing.md))
@@ -130,11 +145,18 @@ fun OrganizationDetailScreen(
         }
 
         item {
-            RedHopePrimaryButton(
-                text = "Create Emergency Blood Request",
-                onClick = { onRequestBloodClick(organization) },
-                modifier = Modifier.fillMaxWidth()
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(RedHopeSpacing.sm)) {
+                RedHopePrimaryButton(
+                    text = "Create Emergency Blood Request",
+                    onClick = { onRequestBloodClick(organization) },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                RedHopeOutlinedButton(
+                    text = "Give Community Feedback",
+                    onClick = { onGiveFeedbackClick(organization) },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
         }
 
         item {

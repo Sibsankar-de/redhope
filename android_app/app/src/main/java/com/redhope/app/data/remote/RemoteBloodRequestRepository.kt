@@ -3,6 +3,7 @@ package com.redhope.app.data.remote
 import com.redhope.app.data.local.LocalPhase2Store
 import com.redhope.app.data.remote.dto.BloodRequestDto
 import com.redhope.app.data.remote.dto.BloodRequestUpdateDto
+import com.redhope.app.data.remote.dto.CreateAbuseReportRequestDto
 import com.redhope.app.data.remote.dto.CreateBloodRequestDto
 import com.redhope.app.data.remote.dto.CreateRequestUpdateDto
 import com.redhope.app.data.remote.dto.DonorRespondRequestDto
@@ -13,6 +14,7 @@ import com.redhope.app.domain.model.BloodGroup
 import com.redhope.app.domain.model.BloodRequest
 import com.redhope.app.domain.model.CreateBloodRequestInput
 import com.redhope.app.domain.model.DonorResponseStatus
+import com.redhope.app.domain.model.RequestFlagReason
 import com.redhope.app.domain.model.RequestProgressUpdate
 import com.redhope.app.domain.model.RequestResponder
 import com.redhope.app.domain.model.RequestStatus
@@ -315,6 +317,72 @@ class RemoteBloodRequestRepository(
         val updated = target.copy(
             status = resolvedStatus,
             unitsFulfilled = resolvedFulfilled,
+            progressUpdates = listOf(entry) + target.progressUpdates
+        )
+        updateStoredRequest(updated)
+        updated
+    }
+
+    override suspend fun flagRequest(
+        requestId: String,
+        reason: RequestFlagReason,
+        details: String
+    ): Result<BloodRequest> {
+        val target = findRequest(requestId)
+            ?: return Result.failure(IllegalArgumentException("Blood request not found."))
+        if (target.isFlaggedByMe) {
+            return Result.failure(IllegalStateException("You have already reported this request."))
+        }
+        val cleanDetails = details.trim().ifBlank { "Community report submitted for verification review." }
+        val apiReason = when (reason) {
+            RequestFlagReason.SUSPICIOUS_DETAILS -> "FAKE_REQUEST"
+            RequestFlagReason.DUPLICATE_REQUEST -> "SPAM"
+            RequestFlagReason.ALREADY_FULFILLED -> "OTHER"
+            RequestFlagReason.INCORRECT_CONTACT -> "INCORRECT_INVENTORY"
+        }
+
+        val remoteResult = runCatching {
+            val body = apiClient.json.encodeToString(
+                CreateAbuseReportRequestDto(
+                    targetType = "BLOOD_REQUEST",
+                    targetId = requestId,
+                    reason = apiReason,
+                    details = cleanDetails.padEnd(5, '.')
+                )
+            )
+            apiClient.post("/api/v1/trust/reports", body)
+        }
+
+        return remoteResult.fold(
+            onSuccess = {
+                applyLocalFlag(target, reason, cleanDetails)
+            },
+            onFailure = { error ->
+                if (localStore != null && isUnavailable(error)) {
+                    applyLocalFlag(target, reason, cleanDetails)
+                } else {
+                    Result.failure(error)
+                }
+            }
+        )
+    }
+
+    private fun applyLocalFlag(
+        target: BloodRequest,
+        reason: RequestFlagReason,
+        cleanDetails: String
+    ): Result<BloodRequest> = runCatching {
+        val entry = RequestProgressUpdate(
+            id = "flag-${UUID.randomUUID()}",
+            title = "Flagged for Review (${reason.displayName})",
+            description = cleanDetails,
+            timestampLabel = "Just now",
+            authorName = "Community Trust",
+            status = target.status
+        )
+        val updated = target.copy(
+            reportCount = target.reportCount + 1,
+            isFlaggedByMe = true,
             progressUpdates = listOf(entry) + target.progressUpdates
         )
         updateStoredRequest(updated)

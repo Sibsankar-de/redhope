@@ -22,7 +22,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.redhope.app.domain.model.AvailabilityLevel
 import com.redhope.app.domain.model.BloodGroup
+import com.redhope.app.domain.model.DataFreshnessLevel
 import com.redhope.app.domain.model.Organization
+import com.redhope.app.domain.model.VerificationTier
 import com.redhope.app.ui.components.BadgeTone
 import com.redhope.app.ui.components.BloodGroupSelector
 import com.redhope.app.ui.components.RedHopeCard
@@ -47,6 +49,7 @@ fun SearchScreen(
     onOrganizationClick: (String) -> Unit,
     onNaturalLanguageQueryChange: (String) -> Unit = {},
     onApplyNaturalLanguageSearch: () -> Unit = {},
+    onOpenEcosystemPartners: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     LazyColumn(
@@ -59,7 +62,10 @@ fun SearchScreen(
                 title = "Find Blood",
                 subtitle = "Search verified blood banks & hospitals nearby",
                 trailingAction = {
-                    RedHopeTextButton(text = "Refresh", onClick = onRefresh)
+                    Row(horizontalArrangement = Arrangement.spacedBy(RedHopeSpacing.xs)) {
+                        RedHopeTextButton(text = "Partners", onClick = onOpenEcosystemPartners)
+                        RedHopeTextButton(text = "Refresh", onClick = onRefresh)
+                    }
                 }
             )
         }
@@ -197,7 +203,7 @@ private fun OrganizationSummaryCard(
                 )
                 Spacer(modifier = Modifier.height(RedHopeSpacing.xs))
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(RedHopeSpacing.sm),
+                    horizontalArrangement = Arrangement.spacedBy(RedHopeSpacing.xs),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     RedHopeStatusBadge(
@@ -205,11 +211,24 @@ private fun OrganizationSummaryCard(
                         tone = BadgeTone.NEUTRAL
                     )
                     if (organization.isVerified) {
+                        val tierTone = when (organization.verificationTier) {
+                            VerificationTier.GOVT_AUTHORISED -> BadgeTone.SUCCESS
+                            else -> BadgeTone.INFO
+                        }
                         RedHopeStatusBadge(
-                            text = "Verified",
-                            tone = BadgeTone.INFO
+                            text = organization.verificationTier.displayName,
+                            tone = tierTone
                         )
                     }
+                    val freshnessTone = when (organization.freshnessLevel) {
+                        DataFreshnessLevel.LIVE -> BadgeTone.SUCCESS
+                        DataFreshnessLevel.RECENT -> BadgeTone.INFO
+                        DataFreshnessLevel.STALE -> BadgeTone.WARNING
+                    }
+                    RedHopeStatusBadge(
+                        text = organization.freshnessLevel.displayName,
+                        tone = freshnessTone
+                    )
                 }
             }
 

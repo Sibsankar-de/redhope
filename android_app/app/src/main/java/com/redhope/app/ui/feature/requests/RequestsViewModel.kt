@@ -7,6 +7,7 @@ import com.redhope.app.domain.model.CreateBloodRequestInput
 import com.redhope.app.domain.model.DonorResponseStatus
 import com.redhope.app.domain.model.ExtractedBloodRequest
 import com.redhope.app.domain.model.Organization
+import com.redhope.app.domain.model.RequestFlagReason
 import com.redhope.app.domain.model.RequestStatus
 import com.redhope.app.domain.model.RequestUrgency
 import com.redhope.app.domain.repository.BloodRequestRepository
@@ -45,7 +46,10 @@ data class CoordinationUiState(
     val progressStatus: RequestStatus? = null,
     val feedbackMessage: String? = null,
     val errorMessage: String? = null,
-    val isSubmitting: Boolean = false
+    val isSubmitting: Boolean = false,
+    val flagReason: RequestFlagReason = RequestFlagReason.SUSPICIOUS_DETAILS,
+    val flagDetails: String = "",
+    val isFlagging: Boolean = false
 )
 
 data class CreateRequestFormState(
@@ -217,6 +221,44 @@ class RequestsViewModel(
 
     fun onProgressStatusChange(status: RequestStatus?) {
         _coordinationState.update { it.copy(progressStatus = status) }
+    }
+
+    fun onFlagReasonChange(reason: RequestFlagReason) {
+        _coordinationState.update { it.copy(flagReason = reason, errorMessage = null, feedbackMessage = null) }
+    }
+
+    fun onFlagDetailsChange(details: String) {
+        _coordinationState.update { it.copy(flagDetails = details, errorMessage = null, feedbackMessage = null) }
+    }
+
+    fun submitFlagRequest(requestId: String) {
+        val current = _coordinationState.value
+        _coordinationState.update { it.copy(isFlagging = true, errorMessage = null, feedbackMessage = null) }
+        scope.launch {
+            bloodRequestRepository.flagRequest(
+                requestId = requestId,
+                reason = current.flagReason,
+                details = current.flagDetails
+            ).fold(
+                onSuccess = {
+                    _coordinationState.update {
+                        it.copy(
+                            isFlagging = false,
+                            flagDetails = "",
+                            feedbackMessage = "Request flagged for verification review. Thank you for keeping RedHope safe."
+                        )
+                    }
+                },
+                onFailure = { err ->
+                    _coordinationState.update {
+                        it.copy(
+                            isFlagging = false,
+                            errorMessage = err.message ?: "Unable to flag request."
+                        )
+                    }
+                }
+            )
+        }
     }
 
     fun submitProgressUpdate(requestId: String) {

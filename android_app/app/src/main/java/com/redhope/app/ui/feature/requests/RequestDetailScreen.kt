@@ -2,6 +2,8 @@ package com.redhope.app.ui.feature.requests
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -20,6 +22,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import com.redhope.app.domain.model.BloodRequest
 import com.redhope.app.domain.model.DonorResponseStatus
+import com.redhope.app.domain.model.RequestFlagReason
 import com.redhope.app.domain.model.RequestProgressUpdate
 import com.redhope.app.domain.model.RequestResponder
 import com.redhope.app.domain.model.RequestStatus
@@ -38,6 +41,7 @@ import com.redhope.app.ui.components.RedHopeTextButton
 import com.redhope.app.ui.components.RedHopeTextField
 import com.redhope.app.ui.theme.RedHopeSpacing
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun RequestDetailScreen(
     request: BloodRequest,
@@ -50,6 +54,9 @@ fun RequestDetailScreen(
     onProgressDescriptionChange: (String) -> Unit,
     onProgressStatusChange: (RequestStatus?) -> Unit,
     onSubmitProgressUpdate: () -> Unit,
+    onFlagReasonChange: (RequestFlagReason) -> Unit = {},
+    onFlagDetailsChange: (String) -> Unit = {},
+    onSubmitFlagRequest: () -> Unit = {},
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -117,6 +124,19 @@ fun RequestDetailScreen(
                             else -> BadgeTone.INFO
                         }
                     )
+                }
+                Spacer(modifier = Modifier.height(RedHopeSpacing.xs))
+                Row(horizontalArrangement = Arrangement.spacedBy(RedHopeSpacing.xs)) {
+                    RedHopeStatusBadge(
+                        text = if (request.isVerifiedRequest) "Hospital Verified" else request.verificationLabel,
+                        tone = if (request.isVerifiedRequest) BadgeTone.SUCCESS else BadgeTone.NEUTRAL
+                    )
+                    if (request.reportCount > 0) {
+                        RedHopeStatusBadge(
+                            text = "${request.reportCount} report(s)",
+                            tone = BadgeTone.WARNING
+                        )
+                    }
                 }
                 Spacer(modifier = Modifier.height(RedHopeSpacing.sm))
                 Text(
@@ -285,6 +305,53 @@ fun RequestDetailScreen(
                     enabled = !coordinationState.isSubmitting,
                     modifier = Modifier.fillMaxWidth()
                 )
+            }
+        }
+
+        item {
+            RedHopeSectionHeader(title = "Trust & Abuse Prevention")
+            Spacer(modifier = Modifier.height(RedHopeSpacing.xs))
+            RedHopeCard(modifier = Modifier.fillMaxWidth()) {
+                if (request.isFlaggedByMe) {
+                    Text(
+                        text = "You have reported this request for verification review.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    Text(
+                        text = "Report suspicious, duplicate, or already-fulfilled requests to help keep RedHope reliable.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(RedHopeSpacing.sm))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(RedHopeSpacing.xs),
+                        verticalArrangement = Arrangement.spacedBy(RedHopeSpacing.xs)
+                    ) {
+                        RequestFlagReason.entries.forEach { reason ->
+                            RedHopeSelectableChip(
+                                label = reason.displayName,
+                                selected = coordinationState.flagReason == reason,
+                                onClick = { onFlagReasonChange(reason) }
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(RedHopeSpacing.sm))
+                    RedHopeTextField(
+                        value = coordinationState.flagDetails,
+                        onValueChange = onFlagDetailsChange,
+                        label = "Additional details (Optional)",
+                        placeholder = "Provide context for review"
+                    )
+                    Spacer(modifier = Modifier.height(RedHopeSpacing.md))
+                    RedHopeOutlinedButton(
+                        text = if (coordinationState.isFlagging) "Submitting Report..." else "Report / Flag Request",
+                        onClick = onSubmitFlagRequest,
+                        enabled = !coordinationState.isFlagging,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
             }
         }
     }

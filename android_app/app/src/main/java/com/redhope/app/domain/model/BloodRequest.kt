@@ -69,6 +69,13 @@ data class RequestProgressUpdate(
     val status: RequestStatus
 )
 
+enum class RequestFlagReason(val displayName: String) {
+    SUSPICIOUS_DETAILS("Suspicious Details"),
+    DUPLICATE_REQUEST("Duplicate Request"),
+    ALREADY_FULFILLED("Already Fulfilled"),
+    INCORRECT_CONTACT("Incorrect Contact")
+}
+
 data class BloodRequest(
     val id: String,
     val patientName: String,
@@ -88,7 +95,11 @@ data class BloodRequest(
     val distanceKm: Double? = null,
     val responders: List<RequestResponder> = emptyList(),
     val progressUpdates: List<RequestProgressUpdate> = emptyList(),
-    val myDonorResponse: DonorResponseStatus? = null
+    val myDonorResponse: DonorResponseStatus? = null,
+    val isVerifiedRequest: Boolean = false,
+    val verificationLabel: String = "Community Submitted",
+    val reportCount: Int = 0,
+    val isFlaggedByMe: Boolean = false
 ) {
     val fulfillmentProgress: Float
         get() = if (unitsNeeded <= 0) 0f else (unitsFulfilled.toFloat() / unitsNeeded).coerceIn(0f, 1f)

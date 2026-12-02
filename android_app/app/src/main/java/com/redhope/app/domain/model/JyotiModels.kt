@@ -10,7 +10,11 @@ enum class JyotiLanguage(
     BENGALI("bn", "Bengali", "বাংলা"),
     TAMIL("ta", "Tamil", "தமிழ்"),
     TELUGU("te", "Telugu", "తెలుగు"),
-    MARATHI("mr", "Marathi", "मराठी");
+    MARATHI("mr", "Marathi", "मराठी"),
+    GUJARATI("gu", "Gujarati", "ગુજરાતી"),
+    KANNADA("kn", "Kannada", "ಕನ್ನಡ"),
+    MALAYALAM("ml", "Malayalam", "മലയാളം"),
+    ODIA("or", "Odia", "ଓଡ଼ିଆ");
 
     companion object {
         fun fromCode(code: String): JyotiLanguage =

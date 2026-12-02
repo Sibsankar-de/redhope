@@ -1,12 +1,17 @@
 package com.redhope.app.ui.feature.community
 
 import com.redhope.app.domain.jyoti.JyotiAssistantEngine
+import com.redhope.app.domain.model.AwarenessEngine
 import com.redhope.app.domain.model.CampRecommendation
 import com.redhope.app.domain.model.CommunityCampaign
 import com.redhope.app.domain.model.DonationCamp
 import com.redhope.app.domain.model.JyotiUserContext
 import com.redhope.app.domain.model.NotificationCategory
+import com.redhope.app.domain.model.PersonalizedAwareness
+import com.redhope.app.domain.model.RegionalInitiative
+import com.redhope.app.domain.model.VolunteerRole
 import com.redhope.app.domain.repository.CommunityRepository
+import com.redhope.app.domain.repository.EcosystemRepository
 import com.redhope.app.domain.repository.NotificationRepository
 import com.redhope.app.domain.repository.ProfileRepository
 import kotlinx.coroutines.CoroutineDispatcher
@@ -21,28 +26,34 @@ import kotlinx.coroutines.launch
 
 enum class CommunityTab(val label: String) {
     CAMPS("Donation Camps"),
-    CAMPAIGNS("Campaigns")
+    CAMPAIGNS("Campaigns"),
+    INITIATIVES("Initiatives")
 }
 
 data class CommunityUiState(
     val activeTab: CommunityTab = CommunityTab.CAMPS,
     val locationQuery: String = "",
+    val ruralOnly: Boolean = false,
     val isLoading: Boolean = false,
     val feedbackMessage: String? = null,
     val errorMessage: String? = null,
-    val recommendedCamps: List<CampRecommendation> = emptyList()
+    val recommendedCamps: List<CampRecommendation> = emptyList(),
+    val personalizedAwareness: List<PersonalizedAwareness> = emptyList()
 )
 
 class CommunityViewModel(
     private val communityRepository: CommunityRepository,
     private val notificationRepository: NotificationRepository,
     dispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
-    private val profileRepository: ProfileRepository? = null
+    private val profileRepository: ProfileRepository? = null,
+    private val ecosystemRepository: EcosystemRepository? = null
 ) {
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
 
     val camps: StateFlow<List<DonationCamp>> = communityRepository.camps
     val campaigns: StateFlow<List<CommunityCampaign>> = communityRepository.campaigns
+    val initiatives: StateFlow<List<RegionalInitiative>> =
+        ecosystemRepository?.initiatives ?: MutableStateFlow(emptyList())
 
     private val _uiState = MutableStateFlow(CommunityUiState())
     val uiState: StateFlow<CommunityUiState> = _uiState.asStateFlow()
@@ -63,10 +74,65 @@ class CommunityViewModel(
                 }
             }
         }
+        scope.launch {
+            campaigns.collect { campaignList ->
+                val profile = profileRepository?.profile?.value
+                _uiState.update {
+                    it.copy(
+                        personalizedAwareness = AwarenessEngine.buildRecommendations(
+                            userCity = profile?.city.orEmpty(),
+                            userBloodGroup = profile?.bloodGroup,
+                            isEligible = profile?.donorRegistration?.isAvailable ?: true,
+                            campaigns = campaignList
+                        )
+                    )
+                }
+            }
+        }
     }
 
     fun selectTab(tab: CommunityTab) {
         _uiState.update { it.copy(activeTab = tab, feedbackMessage = null, errorMessage = null) }
+    }
+
+    fun toggleRuralOnly() {
+        _uiState.update { it.copy(ruralOnly = !it.ruralOnly) }
+    }
+
+    fun volunteerForInitiative(initiativeId: String, role: VolunteerRole) {
+        val repo = ecosystemRepository ?: return
+        scope.launch {
+            repo.volunteerForInitiative(initiativeId, role).fold(
+                onSuccess = { item ->
+                    _uiState.update {
+                        it.copy(feedbackMessage = "Joined ${item.title} as ${role.displayName}.")
+                    }
+                },
+                onFailure = { err ->
+                    _uiState.update {
+                        it.copy(errorMessage = err.message ?: "Unable to join volunteer team.")
+                    }
+                }
+            )
+        }
+    }
+
+    fun leaveInitiativeVolunteer(initiativeId: String) {
+        val repo = ecosystemRepository ?: return
+        scope.launch {
+            repo.leaveInitiativeVolunteer(initiativeId).fold(
+                onSuccess = { item ->
+                    _uiState.update {
+                        it.copy(feedbackMessage = "Updated volunteer status for ${item.title}.")
+                    }
+                },
+                onFailure = { err ->
+                    _uiState.update {
+                        it.copy(errorMessage = err.message ?: "Unable to update volunteer status.")
+                    }
+                }
+            )
+        }
     }
 
     fun onLocationQueryChange(query: String) {

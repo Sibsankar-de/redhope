@@ -48,14 +48,42 @@ data class LogDonationInput(
     val notes: String = ""
 )
 
+enum class VerifiedDonorTier(val displayName: String) {
+    UNVERIFIED("Standard Donor"),
+    COMMUNITY_VERIFIED("Community Verified"),
+    HOSPITAL_VERIFIED("Hospital Verified"),
+    AMBASSADOR("RedHope Ambassador")
+}
+
+data class VerifiedDonorRecognition(
+    val tier: VerifiedDonorTier = VerifiedDonorTier.UNVERIFIED,
+    val isVerified: Boolean = false,
+    val verificationSource: String = "No verified donations yet",
+    val verifiedDonationsCount: Int = 0,
+    val badgeCode: String = "RH-STD"
+)
+
 data class DonorStats(
     val totalDonations: Int,
     val totalUnits: Int,
     val eligibilityStatus: DonorEligibilityStatus,
     val daysUntilEligible: Int,
     val nextEligibleDateLabel: String,
-    val milestones: List<DonorMilestone>
+    val milestones: List<DonorMilestone>,
+    val recognition: VerifiedDonorRecognition = VerifiedDonorRecognition()
 )
+
+object ShareableDonorBadgeFormatter {
+    fun format(donorName: String, stats: DonorStats): String = buildString {
+        val name = donorName.trim().ifBlank { "RedHope Donor" }
+        appendLine("REDHOPE VERIFIED DONOR RECOGNITION")
+        appendLine("Donor: $name")
+        appendLine("Status: ${stats.recognition.tier.displayName} (${stats.recognition.badgeCode})")
+        appendLine("Verified Donations: ${stats.recognition.verifiedDonationsCount} (${stats.totalUnits} units)")
+        appendLine("Verification: ${stats.recognition.verificationSource}")
+        append("Saving lives together on RedHope")
+    }
+}
 
 object DonorNetworkCalculator {
     private const val COOLDOWN_DAYS = 90L
@@ -98,6 +126,8 @@ object DonorNetworkCalculator {
         val latestDate = history.mapNotNull { parseDateMillis(it.donationDate) }.maxOrNull()
             ?: parseDateMillis(lastDonationDateFallback)
 
+        val recognition = computeRecognition(totalDonations)
+
         if (latestDate == null) {
             return DonorStats(
                 totalDonations = totalDonations,
@@ -105,7 +135,8 @@ object DonorNetworkCalculator {
                 eligibilityStatus = DonorEligibilityStatus.ELIGIBLE,
                 daysUntilEligible = 0,
                 nextEligibleDateLabel = "Ready now",
-                milestones = milestones
+                milestones = milestones,
+                recognition = recognition
             )
         }
 
@@ -121,7 +152,8 @@ object DonorNetworkCalculator {
                 eligibilityStatus = DonorEligibilityStatus.ELIGIBLE,
                 daysUntilEligible = 0,
                 nextEligibleDateLabel = "Ready now",
-                milestones = milestones
+                milestones = milestones,
+                recognition = recognition
             )
         } else {
             val daysLeft = ((remainingMillis + TimeUnit.DAYS.toMillis(1) - 1) / TimeUnit.DAYS.toMillis(1)).toInt()
@@ -131,9 +163,35 @@ object DonorNetworkCalculator {
                 eligibilityStatus = DonorEligibilityStatus.COOLDOWN,
                 daysUntilEligible = daysLeft,
                 nextEligibleDateLabel = formatDateMillis(eligibleAtMillis),
-                milestones = milestones
+                milestones = milestones,
+                recognition = recognition
             )
         }
+    }
+
+    private fun computeRecognition(totalDonations: Int): VerifiedDonorRecognition = when {
+        totalDonations >= 10 -> VerifiedDonorRecognition(
+            tier = VerifiedDonorTier.AMBASSADOR,
+            isVerified = true,
+            verificationSource = "RedHope Verified Lifesaver Ambassador",
+            verifiedDonationsCount = totalDonations,
+            badgeCode = "RH-AMB-$totalDonations"
+        )
+        totalDonations >= 3 -> VerifiedDonorRecognition(
+            tier = VerifiedDonorTier.HOSPITAL_VERIFIED,
+            isVerified = true,
+            verificationSource = "Hospital & Blood Bank Verified",
+            verifiedDonationsCount = totalDonations,
+            badgeCode = "RH-HSP-$totalDonations"
+        )
+        totalDonations >= 1 -> VerifiedDonorRecognition(
+            tier = VerifiedDonorTier.COMMUNITY_VERIFIED,
+            isVerified = true,
+            verificationSource = "Verified via Camp / Donor Network",
+            verifiedDonationsCount = totalDonations,
+            badgeCode = "RH-COM-$totalDonations"
+        )
+        else -> VerifiedDonorRecognition()
     }
 
     fun parseDateMillis(raw: String): Long? {

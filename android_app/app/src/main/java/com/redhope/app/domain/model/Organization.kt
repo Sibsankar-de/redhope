@@ -31,6 +31,27 @@ enum class AvailabilityLevel(
     }
 }
 
+enum class VerificationTier(
+    val displayName: String,
+    val apiValue: String
+) {
+    GOVT_AUTHORISED("Govt. Authorised", "GOVT_AUTHORISED"),
+    VERIFIED_PARTNER("Verified Partner", "VERIFIED_PARTNER"),
+    COMMUNITY_VERIFIED("Community Verified", "COMMUNITY_VERIFIED"),
+    PENDING("Pending Review", "PENDING");
+
+    companion object {
+        fun fromApiValue(value: String): VerificationTier =
+            entries.firstOrNull { it.apiValue.equals(value, ignoreCase = true) } ?: VERIFIED_PARTNER
+    }
+}
+
+enum class DataFreshnessLevel(val displayName: String) {
+    LIVE("Live Stock"),
+    RECENT("Recent"),
+    STALE("Check Stock")
+}
+
 data class BloodAvailability(
     val bloodGroup: BloodGroup,
     val unitsAvailable: Int,
@@ -50,8 +71,20 @@ data class Organization(
     val operatingHours: String,
     val isVerified: Boolean,
     val updatedAtLabel: String,
-    val inventory: List<BloodAvailability>
+    val inventory: List<BloodAvailability>,
+    val verificationTier: VerificationTier = if (isVerified) VerificationTier.VERIFIED_PARTNER else VerificationTier.PENDING,
+    val freshnessMinutesAgo: Int = 15,
+    val isRuralAccessible: Boolean = false,
+    val communityRating: Double? = null,
+    val feedbackCount: Int = 0
 ) {
+    val freshnessLevel: DataFreshnessLevel
+        get() = when {
+            freshnessMinutesAgo <= 60 -> DataFreshnessLevel.LIVE
+            freshnessMinutesAgo <= 360 -> DataFreshnessLevel.RECENT
+            else -> DataFreshnessLevel.STALE
+        }
+
     fun availabilityFor(bloodGroup: BloodGroup): BloodAvailability? =
         inventory.firstOrNull { it.bloodGroup == bloodGroup }
 

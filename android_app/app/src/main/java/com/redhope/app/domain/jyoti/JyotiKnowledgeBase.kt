@@ -19,6 +19,14 @@ object JyotiKnowledgeBase {
                 "నమస్కారం $greetingName, నేను జ్యోతి—మీ RedHope రక్త సహాయకురాలిని. రక్తం వెతకడానికి, అత్యవసర అభ్యర్థన రూపొందించడానికి, సమీప శిబిరాలు చూడటానికి లేదా అర్హత తెలుసుకోవడానికి నన్ను అడగండి."
             JyotiLanguage.MARATHI ->
                 "नमस्कार $greetingName, मी ज्योती—तुमची RedHope रक्त सहाय्यक. रक्त शोधण्यासाठी, तातडीची विनंती तयार करण्यासाठी, जवळचे रक्तदान शिबिर पाहण्यासाठी किंवा पात्रता तपासण्यासाठी मला विचारा."
+            JyotiLanguage.GUJARATI ->
+                "નમસ્તે $greetingName, હું જ્યોતિ છું—તમારી RedHope રક્ત સહાયક. રક્ત શોધવા, તાત્કાલિક વિનંતી બનાવવા, નજીકના રક્તદાન શિબિરો જોવા અથવા પાત્રતા તપાસવા મને પૂછો."
+            JyotiLanguage.KANNADA ->
+                "ನಮಸ್ಕಾರ $greetingName, ನಾನು ಜ್ಯೋತಿ—ನಿಮ್ಮ RedHope ರಕ್ತ ಸಹಾಯಕಿ. ರಕ್ತ ಹುಡುಕಲು, ತುರ್ತು ವಿನಂತಿ ರಚಿಸಲು, ಸಮೀಪದ ಶಿಬಿರಗಳನ್ನು ನೋಡಲು ಅಥವಾ ಅರ್ಹತೆ ಪರಿಶೀಲಿಸಲು ನನ್ನನ್ನು ಕೇಳಿ."
+            JyotiLanguage.MALAYALAM ->
+                "നമസ്കാരം $greetingName, ഞാൻ ജ്യോതി—നിങ്ങളുടെ RedHope രക്ത സഹായി. രക്തം തിരയാനോ അടിയന്തര അഭ്യർത്ഥന സൃഷ്ടിക്കാനോ ക്യാമ്പുകൾ കണ്ടെത്താനോ യോഗ്യത അറിയാനോ എന്നോട് ചോദിക്കൂ."
+            JyotiLanguage.ODIA ->
+                "ନମସ୍କାର $greetingName, ମୁଁ ଜ୍ୟୋତି—ଆପଣଙ୍କ RedHope ରକ୍ତ ସହାୟିକା। ରକ୍ତ ଖୋଜିବା, ଜରୁରୀ ଅନୁରୋଧ ତିଆରି କରିବା, ନିକଟସ୍ଥ ଶିବିର ଦେଖିବା କିମ୍ବା ଯୋଗ୍ୟତା ଜାଣିବା ପାଇଁ ମତେ ପଚାରନ୍ତୁ।"
         }
     }
 
@@ -65,6 +73,34 @@ object JyotiKnowledgeBase {
             "मी रक्तदान करू शकतो का?",
             "रक्तगट सुसंगतता"
         )
+        JyotiLanguage.GUJARATI -> listOf(
+            "Ahmedabad માં O- રક્ત શોધો",
+            "તાત્કાલિક 2 units B+ Civil Hospital Ahmedabad",
+            "નજીકના રક્તદાન શિબિર",
+            "શું હું રક્તદાન કરી શકું?",
+            "રક્ત જૂથ સુસંગતતા"
+        )
+        JyotiLanguage.KANNADA -> listOf(
+            "Bengaluru ನಲ್ಲಿ O- ರಕ್ತ ಹುಡುಕಿ",
+            "ತುರ್ತು 2 units B+ Apollo Bengaluru",
+            "ಸಮೀಪದ ರಕ್ತದಾನ ಶಿಬಿರಗಳು",
+            "ನಾನು ರಕ್ತದಾನ ಮಾಡಬಹುದೇ?",
+            "ರಕ್ತದ ಗುಂಪು ಹೊಂದಾಣಿಕೆ"
+        )
+        JyotiLanguage.MALAYALAM -> listOf(
+            "Kochi-ൽ O- രക്തം തിരയുക",
+            "അടിയന്തരം 2 units B+ Medical College Kochi",
+            "സമീപത്തെ രക്തദാന ക്യാമ്പുകൾ",
+            "എനിക്ക് രക്തദാനം ചെയ്യാമോ?",
+            "രക്തഗ്രൂപ്പ് പൊരുത്തം"
+        )
+        JyotiLanguage.ODIA -> listOf(
+            "Bhubaneswar ରେ O- ରକ୍ତ ଖୋଜନ୍ତୁ",
+            "ଜରୁରୀ 2 units B+ AIIMS Bhubaneswar",
+            "ନିକଟସ୍ଥ ରକ୍ତଦାନ ଶିବିର",
+            "ମୁଁ ରକ୍ତଦାନ କରିପାରିବି କି?",
+            "ରକ୍ତ ଗ୍ରୁପ୍ ମେଳ"
+        )
     }
 
     fun disclaimer(language: JyotiLanguage): String = when (language) {
@@ -80,6 +116,14 @@ object JyotiKnowledgeBase {
             "జ్యోతి సాధారణ సమాచార సహాయం మాత్రమే అందిస్తుంది; ఇది వైద్యులు లేదా అధికారిక బ్లడ్ బ్యాంక్ నిర్ణయాలకు ప్రత్యామ్నాయం కాదు."
         JyotiLanguage.MARATHI ->
             "ज्योती केवळ सामान्य माहिती देते; ती डॉक्टर किंवा अधिकृत रक्तपेढीच्या निर्णयाला पर्याय नाही."
+        JyotiLanguage.GUJARATI ->
+            "જ્યોતિ માત્ર સામાન્ય માહિતી આપે છે; તે ડૉક્ટર અથવા અધિકૃત બ્લડ બેંકના નિર્ણયનો વિકલ્પ નથી."
+        JyotiLanguage.KANNADA ->
+            "ಜ್ಯೋತಿ ಸಾಮಾನ್ಯ ಮಾಹಿತಿ ಸಹಾಯವನ್ನು ಮಾತ್ರ ನೀಡುತ್ತದೆ; ಇದು ವೈದ್ಯರು ಅಥವಾ ಅಧಿಕೃತ ರಕ್ತನಿಧಿಯ ನಿರ್ಧಾರಕ್ಕೆ ಪರ್ಯಾಯವಲ್ಲ."
+        JyotiLanguage.MALAYALAM ->
+            "ജ്യോതി പൊതുവായ വിവര സഹായം മാത്രമാണ് നൽകുന്നത്; ഇത് ഡോക്ടർമാരുടെയോ അംഗീകൃത ബ്ലഡ് ബാങ്കുകളുടെയോ തീരുമാനത്തിന് പകരമല്ല."
+        JyotiLanguage.ODIA ->
+            "ଜ୍ୟೋତି କେବଳ ସାଧାରଣ ସୂଚନା ସହାୟତା ଦିଏ; ଏହା ଡାକ୍ତର କିମ୍ବା ସ୍ୱୀକୃତ ରକ୍ତଭଣ୍ଡାରର ନିଷ୍ପତ୍ତିର ବିକଳ୍ପ ନୁହେଁ।"
     }
 
     fun eligibilityGuidance(language: JyotiLanguage, daysUntilEligible: Int): String {
@@ -91,6 +135,7 @@ object JyotiKnowledgeBase {
                 JyotiLanguage.TAMIL -> "உங்கள் சுயவிவரப்படி, 90 நாள் இடைவெளியில் இன்னும் $daysUntilEligible நாட்கள் உள்ளன."
                 JyotiLanguage.TELUGU -> "మీ ప్రొఫైల్ ప్రకారం, 90 రోజుల విరామంలో ఇంకా $daysUntilEligible రోజులు ఉన్నాయి."
                 JyotiLanguage.MARATHI -> "तुमच्या प्रोफाइलनुसार, ९० दिवसांच्या कालावधीत अजून $daysUntilEligible दिवस बाकी आहेत."
+                else -> "Based on your profile, $daysUntilEligible days remain in your 90-day recovery cooldown."
             }
         } else {
             when (language) {
@@ -100,6 +145,7 @@ object JyotiKnowledgeBase {
                 JyotiLanguage.TAMIL -> "உங்கள் சுயவிவரத்தில் காத்திருப்பு காலம் இல்லை—சுகாதார பரிசோதனையில் தேர்ச்சி பெற்றால் தானம் செய்யலாம்."
                 JyotiLanguage.TELUGU -> "మీ ప్రొఫైల్‌లో కూల్‌డౌన్ లేదు—ఆరోగ్య పరీక్షలో అర్హులైతే మీరు రక్తదానం చేయవచ్చు."
                 JyotiLanguage.MARATHI -> "तुमच्या प्रोफाइलवर कोणताही प्रतीक्षा कालावधी नाही—आरोग्य तपासणी पूर्ण केल्यास तुम्ही रक्तदान करू शकता."
+                else -> "No active cooldown on your profile—you appear eligible subject to standard health screening."
             }
         }
 
@@ -116,6 +162,8 @@ object JyotiKnowledgeBase {
                 "సాధారణ రక్తదాన నియమాలు:\n• వయస్సు: 18–65 సంవత్సరాలు\n• బరువు: కనీసం 50 కిలోలు\n• విరామం: కనీసం 90 రోజులు\n• ఆరోగ్యం: సాధారణ రక్తపోటు మరియు హిమోగ్లోబిన్ (≥12.5 g/dL)\n• దానం ముందు తేలికపాటి ఆహారం మరియు నీరు తీసుకోండి."
             JyotiLanguage.MARATHI ->
                 "सामान्य रक्तदान मार्गदर्शक तत्त्वे:\n• वय: १८–६५ वर्षे\n• वजन: किमान ५० किलो\n• अंतर: दोन रक्तदानांमध्ये किमान ९० दिवस\n• आरोग्य: सामान्य रक्तदाब आणि हिमोग्लोबिन (≥12.5 g/dL)\n• रक्तदानापूर्वी हलका आहार घ्या आणि भरपूर पाणी प्या."
+            else ->
+                "Standard blood donation guidelines:\n• Age: 18–65 years\n• Weight: ≥50 kg\n• Interval: ≥90 days between donations\n• Health: normal BP & hemoglobin ≥12.5 g/dL"
         }
         return "$personalStatus\n\n$coreRules"
     }
@@ -133,6 +181,8 @@ object JyotiKnowledgeBase {
             "రక్తదాన ప్రక్రియ:\n1. నమోదు & ఆరోగ్య పరీక్ష (5–10 నిమిషాలు).\n2. రక్తదానం: స్టెరైల్ సింగిల్-యూజ్ కిట్‌తో 10–15 నిమిషాలు.\n3. విశ్రాంతి & పానీయాలు: 10–15 నిమిషాలు విశ్రాంతి తీసుకోండి.\n4. Donor Hub లో నమోదు చేయండి."
         JyotiLanguage.MARATHI ->
             "रक्तदान प्रक्रिया:\n१. नोंदणी आणि तपासणी: नाडी, रक्तदाब आणि हिमोग्लोबिन तपासणी (५–१० मिनिटे).\n२. रक्तदान: निर्जंतुक सिंगल-यूज किटद्वारे १०–१५ मिनिटे.\n३. विश्रांती: १०–१५ मिनिटे विश्रांती घ्या.\n४. Donor Hub मध्ये नोंद करा."
+        else ->
+            "How blood donation works on RedHope:\n1. Registration & Mini Checkup (5–10 mins)\n2. Donation (~10–15 mins with sterile single-use kit)\n3. Rest & fluids (10–15 mins)\n4. Log in Donor Hub to track milestones & 90-day eligibility."
     }
 
     fun bloodCompatibilityGuide(language: JyotiLanguage): String = when (language) {

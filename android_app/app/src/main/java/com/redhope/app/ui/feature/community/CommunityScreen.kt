@@ -2,6 +2,8 @@ package com.redhope.app.ui.feature.community
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -18,6 +20,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.redhope.app.domain.model.CommunityCampaign
 import com.redhope.app.domain.model.DonationCamp
+import com.redhope.app.domain.model.RegionalInitiative
+import com.redhope.app.domain.model.VolunteerRole
 import com.redhope.app.ui.components.BadgeTone
 import com.redhope.app.ui.components.RedHopeCard
 import com.redhope.app.ui.components.RedHopeDivider
@@ -34,6 +38,7 @@ import com.redhope.app.ui.components.RedHopeTextField
 import com.redhope.app.ui.theme.RedHopeSpacing
 import java.util.Locale
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CommunityScreen(
     uiState: CommunityUiState,
@@ -46,8 +51,15 @@ fun CommunityScreen(
     onToggleCampReminder: (String, Boolean) -> Unit,
     onJoinCampaign: (String) -> Unit,
     onOpenDonorHub: () -> Unit,
+    initiatives: List<RegionalInitiative> = emptyList(),
+    onToggleRuralOnly: () -> Unit = {},
+    onVolunteerForInitiative: (String, VolunteerRole) -> Unit = { _, _ -> },
+    onLeaveInitiativeVolunteer: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val filteredCamps = if (uiState.ruralOnly) camps.filter { it.isRuralOutreach } else camps
+    val filteredCampaigns = if (uiState.ruralOnly) campaigns.filter { it.isRuralOutreach } else campaigns
+    val filteredInitiatives = if (uiState.ruralOnly) initiatives.filter { it.isRuralOutreach } else initiatives
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(RedHopeSpacing.md),
@@ -85,9 +97,10 @@ fun CommunityScreen(
         }
 
         item {
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(RedHopeSpacing.sm)
+                horizontalArrangement = Arrangement.spacedBy(RedHopeSpacing.xs),
+                verticalArrangement = Arrangement.spacedBy(RedHopeSpacing.xs)
             ) {
                 CommunityTab.entries.forEach { tab ->
                     RedHopeSelectableChip(
@@ -95,6 +108,32 @@ fun CommunityScreen(
                         selected = uiState.activeTab == tab,
                         onClick = { onTabSelected(tab) }
                     )
+                }
+                RedHopeSelectableChip(
+                    label = "Rural Outreach Only",
+                    selected = uiState.ruralOnly,
+                    onClick = onToggleRuralOnly
+                )
+            }
+        }
+
+        if (uiState.personalizedAwareness.isNotEmpty() && uiState.locationQuery.isBlank()) {
+            item(key = "personalized_awareness") {
+                RedHopeCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(RedHopeSpacing.xs)) {
+                        RedHopeStatusBadge(text = "Personalized Awareness", tone = BadgeTone.SUCCESS)
+                        uiState.personalizedAwareness.forEach { item ->
+                            Text(
+                                text = item.title,
+                                style = MaterialTheme.typography.titleSmall
+                            )
+                            Text(
+                                text = item.message,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -129,15 +168,15 @@ fun CommunityScreen(
                 }
             }
 
-            if (camps.isEmpty()) {
+            if (filteredCamps.isEmpty()) {
                 item {
                     RedHopeEmptyState(
                         title = "No donation camps found",
-                        message = "Try clearing your city filter to view all upcoming donation camps."
+                        message = "Try clearing your city or rural filter to view all upcoming donation camps."
                     )
                 }
             } else {
-                items(items = camps, key = { it.id }) { camp ->
+                items(items = filteredCamps, key = { it.id }) { camp ->
                     DonationCampCard(
                         camp = camp,
                         onRegister = { onRegisterCamp(camp.id) },
@@ -146,19 +185,36 @@ fun CommunityScreen(
                     )
                 }
             }
-        } else {
-            if (campaigns.isEmpty()) {
+        } else if (uiState.activeTab == CommunityTab.CAMPAIGNS) {
+            if (filteredCampaigns.isEmpty()) {
                 item {
                     RedHopeEmptyState(
                         title = "No community campaigns found",
-                        message = "Try clearing your city filter to view active community initiatives."
+                        message = "Try clearing your city or rural filter to view active community initiatives."
                     )
                 }
             } else {
-                items(items = campaigns, key = { it.id }) { campaign ->
+                items(items = filteredCampaigns, key = { it.id }) { campaign ->
                     CampaignCard(
                         campaign = campaign,
                         onToggleJoin = { onJoinCampaign(campaign.id) }
+                    )
+                }
+            }
+        } else {
+            if (filteredInitiatives.isEmpty()) {
+                item {
+                    RedHopeEmptyState(
+                        title = "No regional initiatives found",
+                        message = "Try clearing your filters to explore regional volunteer drives."
+                    )
+                }
+            } else {
+                items(items = filteredInitiatives, key = { it.id }) { initiative ->
+                    RegionalInitiativeCard(
+                        initiative = initiative,
+                        onVolunteer = { role -> onVolunteerForInitiative(initiative.id, role) },
+                        onLeave = { onLeaveInitiativeVolunteer(initiative.id) }
                     )
                 }
             }
@@ -331,6 +387,82 @@ private fun CampaignCard(
                 onClick = onToggleJoin,
                 modifier = Modifier.fillMaxWidth()
             )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun RegionalInitiativeCard(
+    initiative: RegionalInitiative,
+    onVolunteer: (VolunteerRole) -> Unit,
+    onLeave: () -> Unit
+) {
+    RedHopeCard(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = initiative.title,
+                    style = MaterialTheme.typography.titleMedium
+                )
+                Text(
+                    text = "${initiative.regionLabel} • ${initiative.partnerOrganizationName}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            if (initiative.isRuralOutreach) {
+                RedHopeStatusBadge(text = "Rural Outreach", tone = BadgeTone.INFO)
+            }
+        }
+
+        Spacer(modifier = Modifier.height(RedHopeSpacing.xs))
+        Text(
+            text = initiative.focusArea,
+            style = MaterialTheme.typography.bodySmall
+        )
+        Spacer(modifier = Modifier.height(RedHopeSpacing.xs))
+        Text(
+            text = "${initiative.volunteersCount} volunteers • Target: ${initiative.targetDonors} donors",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+
+        Spacer(modifier = Modifier.height(RedHopeSpacing.sm))
+        if (initiative.isVolunteering) {
+            RedHopeStatusBadge(
+                text = "Volunteering: ${initiative.myVolunteerRole?.displayName ?: "Active"}",
+                tone = BadgeTone.SUCCESS
+            )
+            Spacer(modifier = Modifier.height(RedHopeSpacing.sm))
+            RedHopeOutlinedButton(
+                text = "Leave Volunteer Team",
+                onClick = onLeave,
+                modifier = Modifier.fillMaxWidth()
+            )
+        } else {
+            Text(
+                text = "Select volunteer role to join:",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(modifier = Modifier.height(RedHopeSpacing.xs))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(RedHopeSpacing.xs),
+                verticalArrangement = Arrangement.spacedBy(RedHopeSpacing.xs)
+            ) {
+                VolunteerRole.entries.forEach { role ->
+                    RedHopeSelectableChip(
+                        label = role.displayName,
+                        selected = false,
+                        onClick = { onVolunteer(role) }
+                    )
+                }
+            }
         }
     }
 }

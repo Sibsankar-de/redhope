@@ -33,6 +33,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.redhope.app.di.AppContainer
+import com.redhope.app.domain.model.FeedbackTargetType
 import com.redhope.app.domain.model.JyotiNavigationTarget
 import com.redhope.app.ui.components.RedHopeDivider
 import com.redhope.app.ui.feature.auth.AuthViewModel
@@ -43,6 +44,8 @@ import com.redhope.app.ui.feature.community.CommunityTab
 import com.redhope.app.ui.feature.community.CommunityViewModel
 import com.redhope.app.ui.feature.donor.DonorNetworkScreen
 import com.redhope.app.ui.feature.donor.DonorNetworkViewModel
+import com.redhope.app.ui.feature.ecosystem.EcosystemPartnersScreen
+import com.redhope.app.ui.feature.ecosystem.EcosystemViewModel
 import com.redhope.app.ui.feature.jyoti.JyotiScreen
 import com.redhope.app.ui.feature.jyoti.JyotiViewModel
 import com.redhope.app.ui.feature.notifications.NotificationPreferencesScreen
@@ -73,6 +76,7 @@ private object Routes {
     const val NOTIFICATION_PREFERENCES = "notification_preferences"
     const val PROFILE = "profile"
     const val JYOTI = "jyoti"
+    const val ECOSYSTEM_PARTNERS = "ecosystem_partners"
 }
 
 private enum class TopLevelTab(
@@ -156,8 +160,12 @@ private fun AuthenticatedShell(
         CommunityViewModel(
             communityRepository = container.communityRepository,
             notificationRepository = container.notificationRepository,
-            profileRepository = container.profileRepository
+            profileRepository = container.profileRepository,
+            ecosystemRepository = container.ecosystemRepository
         )
+    }
+    val ecosystemViewModel = remember(container) {
+        EcosystemViewModel(container.ecosystemRepository)
     }
     val donorNetworkViewModel = remember(container) {
         DonorNetworkViewModel(
@@ -198,6 +206,11 @@ private fun AuthenticatedShell(
     val notificationPreferences by notificationsViewModel.preferences.collectAsState()
     val profileState by profileViewModel.uiState.collectAsState()
     val jyotiState by jyotiViewModel.uiState.collectAsState()
+    val ecosystemState by ecosystemViewModel.uiState.collectAsState()
+    val ecosystemPartners by ecosystemViewModel.partners.collectAsState()
+    val ecosystemInitiatives by ecosystemViewModel.initiatives.collectAsState()
+    val ecosystemFeedback by ecosystemViewModel.feedbackList.collectAsState()
+    val ecosystemPreferences by ecosystemViewModel.preferences.collectAsState()
 
     val unreadCount = notifications.count { !it.isRead }
     val navBackStackEntry by navController.currentBackStackEntryAsState()
@@ -304,7 +317,8 @@ private fun AuthenticatedShell(
                         navController.navigate(Routes.ORGANIZATION_DETAIL)
                     },
                     onNaturalLanguageQueryChange = searchViewModel::onNaturalLanguageQueryChange,
-                    onApplyNaturalLanguageSearch = searchViewModel::applyNaturalLanguageSearch
+                    onApplyNaturalLanguageSearch = searchViewModel::applyNaturalLanguageSearch,
+                    onOpenEcosystemPartners = { navController.navigate(Routes.ECOSYSTEM_PARTNERS) }
                 )
             }
 
@@ -320,6 +334,14 @@ private fun AuthenticatedShell(
                         onRequestBloodClick = { selectedOrg ->
                             requestsViewModel.prefillFromOrganization(selectedOrg)
                             navController.navigate(Routes.CREATE_REQUEST)
+                        },
+                        onGiveFeedbackClick = { selectedOrg ->
+                            ecosystemViewModel.setFeedbackTarget(
+                                type = FeedbackTargetType.ORGANIZATION,
+                                id = selectedOrg.id,
+                                name = selectedOrg.name
+                            )
+                            navController.navigate(Routes.ECOSYSTEM_PARTNERS)
                         }
                     )
                 }
@@ -362,6 +384,9 @@ private fun AuthenticatedShell(
                         onProgressDescriptionChange = requestsViewModel::onProgressDescriptionChange,
                         onProgressStatusChange = requestsViewModel::onProgressStatusChange,
                         onSubmitProgressUpdate = { requestsViewModel.submitProgressUpdate(request.id) },
+                        onFlagReasonChange = requestsViewModel::onFlagReasonChange,
+                        onFlagDetailsChange = requestsViewModel::onFlagDetailsChange,
+                        onSubmitFlagRequest = { requestsViewModel.submitFlagRequest(request.id) },
                         onBack = {
                             requestsViewModel.closeRequestDetail()
                             navController.popBackStack()
@@ -409,7 +434,11 @@ private fun AuthenticatedShell(
                     onCancelCamp = communityViewModel::cancelCampRegistration,
                     onToggleCampReminder = communityViewModel::toggleCampReminder,
                     onJoinCampaign = communityViewModel::joinCampaign,
-                    onOpenDonorHub = { navController.navigate(Routes.DONOR_HUB) }
+                    onOpenDonorHub = { navController.navigate(Routes.DONOR_HUB) },
+                    initiatives = ecosystemInitiatives,
+                    onToggleRuralOnly = communityViewModel::toggleRuralOnly,
+                    onVolunteerForInitiative = communityViewModel::volunteerForInitiative,
+                    onLeaveInitiativeVolunteer = communityViewModel::leaveInitiativeVolunteer
                 )
             }
 
@@ -427,7 +456,8 @@ private fun AuthenticatedShell(
                     onNotesChange = donorNetworkViewModel::onNotesChange,
                     onLogDonation = donorNetworkViewModel::logDonation,
                     onSetDonationReminder = donorNetworkViewModel::scheduleDonationReminder,
-                    onBack = { navController.popBackStack() }
+                    onBack = { navController.popBackStack() },
+                    donorName = profileState.fullName
                 )
             }
 
@@ -476,7 +506,33 @@ private fun AuthenticatedShell(
                     onSaveProfile = profileViewModel::saveProfile,
                     onSaveDonorInfo = profileViewModel::saveDonorRegistration,
                     onOpenDonorHistory = { navController.navigate(Routes.DONOR_HUB) },
-                    onLogout = onLogout
+                    onLogout = onLogout,
+                    ecosystemPreferences = ecosystemPreferences,
+                    onRuralModeToggle = ecosystemViewModel::updateRuralLowBandwidthMode,
+                    onHighContrastToggle = ecosystemViewModel::updateHighContrastAccessibility,
+                    onPreferredLanguageChange = { lang ->
+                        ecosystemViewModel.updatePreferredLanguage(lang)
+                        jyotiViewModel.onLanguageSelected(lang)
+                    },
+                    onOpenEcosystemPartners = { navController.navigate(Routes.ECOSYSTEM_PARTNERS) }
+                )
+            }
+
+            composable(Routes.ECOSYSTEM_PARTNERS) {
+                EcosystemPartnersScreen(
+                    uiState = ecosystemState,
+                    partners = ecosystemPartners,
+                    feedbackList = ecosystemFeedback,
+                    onCategorySelected = ecosystemViewModel::selectCategory,
+                    onRegionQueryChange = ecosystemViewModel::onRegionQueryChange,
+                    onToggleRuralOnly = ecosystemViewModel::toggleRuralOnly,
+                    onFeedbackTargetTypeChange = { type ->
+                        ecosystemViewModel.setFeedbackTarget(type, type.name.lowercase(), type.displayName)
+                    },
+                    onFeedbackRatingChange = ecosystemViewModel::onFeedbackRatingChange,
+                    onFeedbackCommentChange = ecosystemViewModel::onFeedbackCommentChange,
+                    onSubmitFeedback = ecosystemViewModel::submitFeedback,
+                    onBack = { navController.popBackStack() }
                 )
             }
 

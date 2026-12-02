@@ -2,6 +2,8 @@ package com.redhope.app.ui.feature.profile
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -18,6 +20,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import com.redhope.app.domain.model.BloodGroup
+import com.redhope.app.domain.model.EcosystemPreferences
+import com.redhope.app.domain.model.JyotiLanguage
 import com.redhope.app.ui.components.BadgeTone
 import com.redhope.app.ui.components.BloodGroupSelector
 import com.redhope.app.ui.components.RedHopeCard
@@ -26,10 +30,12 @@ import com.redhope.app.ui.components.RedHopeOutlinedButton
 import com.redhope.app.ui.components.RedHopePrimaryButton
 import com.redhope.app.ui.components.RedHopeScreenHeader
 import com.redhope.app.ui.components.RedHopeSectionHeader
+import com.redhope.app.ui.components.RedHopeSelectableChip
 import com.redhope.app.ui.components.RedHopeStatusBadge
 import com.redhope.app.ui.components.RedHopeTextField
 import com.redhope.app.ui.theme.RedHopeSpacing
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ProfileScreen(
     state: ProfileUiState,
@@ -46,6 +52,11 @@ fun ProfileScreen(
     onSaveDonorInfo: () -> Unit,
     onOpenDonorHistory: () -> Unit,
     onLogout: () -> Unit,
+    ecosystemPreferences: EcosystemPreferences = EcosystemPreferences(),
+    onRuralModeToggle: (Boolean) -> Unit = {},
+    onHighContrastToggle: (Boolean) -> Unit = {},
+    onPreferredLanguageChange: (JyotiLanguage) -> Unit = {},
+    onOpenEcosystemPartners: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     LazyColumn(
@@ -242,6 +253,84 @@ fun ProfileScreen(
                 RedHopeOutlinedButton(
                     text = "Open Donor Hub",
                     onClick = onOpenDonorHistory,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+
+        item {
+            RedHopeSectionHeader(title = "Accessibility & Regional Settings")
+            Spacer(modifier = Modifier.height(RedHopeSpacing.xs))
+            RedHopeCard(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Rural / Low-Bandwidth Mode",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        Text(
+                            text = "Prioritize rural outreach & compact offline-friendly views",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = ecosystemPreferences.ruralLowBandwidthMode,
+                        onCheckedChange = onRuralModeToggle
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(RedHopeSpacing.sm))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "High-Contrast Accessibility",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        Text(
+                            text = "Emphasize clear borders & labels for readability",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = ecosystemPreferences.highContrastAccessibility,
+                        onCheckedChange = onHighContrastToggle
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(RedHopeSpacing.md))
+                Text(
+                    text = "Regional Language",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(RedHopeSpacing.xs))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(RedHopeSpacing.xs),
+                    verticalArrangement = Arrangement.spacedBy(RedHopeSpacing.xs)
+                ) {
+                    JyotiLanguage.entries.forEach { lang ->
+                        RedHopeSelectableChip(
+                            label = lang.nativeName,
+                            selected = ecosystemPreferences.preferredLanguage == lang,
+                            onClick = { onPreferredLanguageChange(lang) }
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(RedHopeSpacing.md))
+                RedHopeOutlinedButton(
+                    text = "Ecosystem Partners & Community Feedback",
+                    onClick = onOpenEcosystemPartners,
                     modifier = Modifier.fillMaxWidth()
                 )
             }
