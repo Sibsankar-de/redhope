@@ -61,6 +61,14 @@ export function createSettings(env: NodeJS.ProcessEnv = process.env) {
     60 * 60 * 24 * 7,
     'JWT_EXPIRES_IN_SECONDS',
   );
+  const AI_PROVIDER = env['AI_PROVIDER']?.trim() || 'gemini';
+  const AI_API_KEY = env['AI_API_KEY']?.trim() || env['GEMINI_API_KEY']?.trim() || '';
+  const AI_MODEL = env['AI_MODEL']?.trim() || 'gemini-2.5-flash';
+  const AI_TIMEOUT_MS = parsePositiveInt(
+    env['AI_TIMEOUT_MS'],
+    15_000,
+    'AI_TIMEOUT_MS',
+  );
 
   const url = new URL(
     `postgresql://${POSTGRES_HOST}:${POSTGRES_PORT}/${POSTGRES_DB}`,
@@ -80,6 +88,10 @@ export function createSettings(env: NodeJS.ProcessEnv = process.env) {
     DATABASE_URL: url.toString(),
     JWT_SECRET,
     JWT_EXPIRES_IN_SECONDS,
+    AI_PROVIDER,
+    AI_API_KEY,
+    AI_MODEL,
+    AI_TIMEOUT_MS,
   } as const;
 }
 

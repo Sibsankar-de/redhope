@@ -5,6 +5,7 @@ import { AppService } from './app.service.js';
 import { JwtAuthGuard } from './common/auth/jwt-auth.guard.js';
 import { RolesGuard } from './common/auth/roles.guard.js';
 import { AdminModule } from './modules/admin/admin.module.js';
+import { AiModule } from './modules/ai/ai.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { CampaignsModule } from './modules/campaigns/campaigns.module.js';
 import { CampsModule } from './modules/camps/camps.module.js';
@@ -31,6 +32,7 @@ import { PrismaModule } from './prisma/prisma.module.js';
     RequestsModule,
     NotificationsModule,
     AdminModule,
+    AiModule,
   ],
   controllers: [AppController],
   providers: [

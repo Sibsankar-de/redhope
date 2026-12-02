@@ -26,6 +26,10 @@ describe('settings', () => {
         'postgresql://user%40name:p%40ss%3Aword%2F1@localhost:5432/redhope?schema=public',
       JWT_SECRET: 'redhope-dev-jwt-secret-change-in-production',
       JWT_EXPIRES_IN_SECONDS: 604800,
+      AI_PROVIDER: 'gemini',
+      AI_API_KEY: '',
+      AI_MODEL: 'gemini-2.5-flash',
+      AI_TIMEOUT_MS: 15000,
     });
   });
 

@@ -32,4 +32,5 @@ model User {
   recordedDonations      DonationRecord[]
   requestUpdates         BloodRequestUpdate[]
   requestMessages        BloodRequestMessage[]
+  aiConversations        AiConversation[]
 }

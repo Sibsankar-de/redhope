@@ -8,5 +8,6 @@ import { RequestsService } from './requests.service.js';
   imports: [NotificationsModule],
   controllers: [RequestsController],
   providers: [RequestsService, RequestsCoordinationService],
+  exports: [RequestsService],
 })
 export class RequestsModule {}
