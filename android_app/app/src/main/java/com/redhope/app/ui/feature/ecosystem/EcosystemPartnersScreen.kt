@@ -71,10 +71,7 @@ fun EcosystemPartnersScreen(
         item {
             RedHopeScreenHeader(
                 title = "Ecosystem & Partners",
-                subtitle = "Blood banks, hospitals, NGOs & govt. health portals",
-                trailingAction = {
-                    RedHopeTextButton(text = "Back", onClick = onBack)
-                }
+                onBack = onBack
             )
         }
 

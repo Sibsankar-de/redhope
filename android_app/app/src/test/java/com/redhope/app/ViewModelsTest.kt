@@ -256,4 +256,42 @@ class ViewModelsTest {
         notifVm.markAllAsRead()
         assertTrue(notifVm.notifications.value.all { it.isRead })
     }
+
+    @Test
+    fun `authViewModel validates interactive register slides step by step`() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val repo = FakeAuthProfileRepo()
+        val vm = AuthViewModel(repo, dispatcher)
+
+        assertTrue(!vm.validateRegisterStep(0))
+        assertNotNull(vm.registerState.value.fullNameError)
+        assertNotNull(vm.registerState.value.emailError)
+
+        vm.onRegisterNameChange("Aarav Sharma")
+        vm.onRegisterEmailChange("aarav@example.org")
+        assertTrue(vm.validateRegisterStep(0))
+        assertNull(vm.registerState.value.fullNameError)
+        assertNull(vm.registerState.value.emailError)
+
+        assertTrue(!vm.validateRegisterStep(1))
+        assertNotNull(vm.registerState.value.phoneError)
+        assertNotNull(vm.registerState.value.cityError)
+
+        vm.onRegisterPhoneChange("+91 98765 43210")
+        vm.onRegisterCityChange("Bengaluru")
+        assertTrue(vm.validateRegisterStep(1))
+
+        assertTrue(vm.validateRegisterStep(2))
+        vm.onRegisterBloodGroupChange(BloodGroup.O_POSITIVE)
+        assertTrue(vm.validateRegisterStep(2))
+
+        assertTrue(!vm.validateRegisterStep(3))
+        assertNotNull(vm.registerState.value.passwordError)
+
+        vm.onRegisterPasswordChange("StrongPass123")
+        assertTrue(vm.validateRegisterStep(3))
+
+        vm.submitRegister()
+        assertEquals("Aarav Sharma", vm.currentUser.value?.fullName)
+    }
 }

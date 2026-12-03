@@ -1,11 +1,18 @@
 package com.redhope.app.domain.repository
 
 import com.redhope.app.domain.model.BloodGroup
+import com.redhope.app.domain.model.UserActivitySummary
 import com.redhope.app.domain.model.UserProfile
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 interface ProfileRepository {
     val profile: StateFlow<UserProfile?>
+    val activitySummary: StateFlow<UserActivitySummary?>
+        get() = MutableStateFlow(null)
+
+    suspend fun refreshActivitySummary(): Result<UserActivitySummary> =
+        Result.success(UserActivitySummary())
 
     suspend fun updateProfile(
         fullName: String,

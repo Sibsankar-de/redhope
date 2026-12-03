@@ -5,6 +5,7 @@ import com.redhope.app.domain.jyoti.JyotiKnowledgeBase
 import com.redhope.app.domain.model.BloodRequest
 import com.redhope.app.domain.model.ContextualInsight
 import com.redhope.app.domain.model.DonationCamp
+import com.redhope.app.domain.model.JyotiConversationSummary
 import com.redhope.app.domain.model.JyotiLanguage
 import com.redhope.app.domain.model.JyotiMessage
 import com.redhope.app.domain.model.JyotiUserContext
@@ -28,6 +29,8 @@ import kotlinx.coroutines.launch
 
 data class JyotiUiState(
     val messages: List<JyotiMessage> = emptyList(),
+    val conversations: List<JyotiConversationSummary> = emptyList(),
+    val activeConversationId: String? = null,
     val language: JyotiLanguage = JyotiLanguage.ENGLISH,
     val inputText: String = "",
     val isProcessing: Boolean = false,
@@ -53,11 +56,23 @@ class JyotiViewModel(
 
     val uiState: StateFlow<JyotiUiState> = combine(
         jyotiRepository.messages,
+        jyotiRepository.conversations,
+        jyotiRepository.activeConversationId,
         jyotiRepository.language,
         inputText,
         isProcessing,
         errorMessage
-    ) { messages, language, input, processing, err ->
+    ) { values ->
+        @Suppress("UNCHECKED_CAST")
+        val messages = values[0] as List<JyotiMessage>
+        @Suppress("UNCHECKED_CAST")
+        val conversations = values[1] as List<JyotiConversationSummary>
+        val activeId = values[2] as String?
+        val language = values[3] as JyotiLanguage
+        val input = values[4] as String
+        val processing = values[5] as Boolean
+        val err = values[6] as String?
+
         val ctx = currentUserContext()
         val insights = JyotiAssistantEngine.buildContextualInsights(
             userContext = ctx,
@@ -66,6 +81,8 @@ class JyotiViewModel(
         )
         JyotiUiState(
             messages = messages,
+            conversations = conversations,
+            activeConversationId = activeId,
             language = language,
             inputText = input,
             isProcessing = processing,
@@ -82,6 +99,7 @@ class JyotiViewModel(
     init {
         scope.launch {
             jyotiRepository.seedWelcomeIfEmpty(currentUserContext())
+            jyotiRepository.refreshConversations()
         }
     }
 
@@ -124,6 +142,31 @@ class JyotiViewModel(
     fun clearConversation() {
         scope.launch {
             jyotiRepository.clearConversation(currentUserContext())
+        }
+    }
+
+    fun refreshConversations() {
+        scope.launch {
+            jyotiRepository.refreshConversations()
+        }
+    }
+
+    fun selectConversation(conversationId: String) {
+        isProcessing.value = true
+        errorMessage.value = null
+        scope.launch {
+            jyotiRepository.selectConversation(conversationId).onFailure { err ->
+                errorMessage.value = err.message ?: "Unable to load conversation."
+            }
+            isProcessing.value = false
+        }
+    }
+
+    fun deleteConversation(conversationId: String) {
+        scope.launch {
+            jyotiRepository.deleteConversation(conversationId).onFailure { err ->
+                errorMessage.value = err.message ?: "Unable to delete conversation."
+            }
         }
     }
 

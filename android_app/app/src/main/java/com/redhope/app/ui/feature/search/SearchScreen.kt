@@ -20,6 +20,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import com.redhope.app.domain.model.AvailabilityLevel
 import com.redhope.app.domain.model.BloodGroup
 import com.redhope.app.domain.model.DataFreshnessLevel
@@ -27,6 +28,7 @@ import com.redhope.app.domain.model.Organization
 import com.redhope.app.domain.model.VerificationTier
 import com.redhope.app.ui.components.BadgeTone
 import com.redhope.app.ui.components.BloodGroupSelector
+import com.redhope.app.ui.components.JyotiAiLogo
 import com.redhope.app.ui.components.RedHopeCard
 import com.redhope.app.ui.components.RedHopeDivider
 import com.redhope.app.ui.components.RedHopeEmptyState
@@ -37,6 +39,7 @@ import com.redhope.app.ui.components.RedHopeSectionHeader
 import com.redhope.app.ui.components.RedHopeStatusBadge
 import com.redhope.app.ui.components.RedHopeTextButton
 import com.redhope.app.ui.components.RedHopeTextField
+import com.redhope.app.ui.theme.LocalAppStrings
 import com.redhope.app.ui.theme.RedHopeSpacing
 
 @Composable
@@ -45,7 +48,7 @@ fun SearchScreen(
     onBloodGroupSelected: (BloodGroup?) -> Unit,
     onLocationQueryChange: (String) -> Unit,
     onClearFilters: () -> Unit,
-    onRefresh: () -> Unit,
+    onBack: () -> Unit = {},
     onOrganizationClick: (String) -> Unit,
     onNaturalLanguageQueryChange: (String) -> Unit = {},
     onApplyNaturalLanguageSearch: () -> Unit = {},
@@ -59,13 +62,10 @@ fun SearchScreen(
     ) {
         item {
             RedHopeScreenHeader(
-                title = "Find Blood",
-                subtitle = "Search verified blood banks & hospitals nearby",
+                title = LocalAppStrings.current.titleFindBlood,
+                onBack = onBack,
                 trailingAction = {
-                    Row(horizontalArrangement = Arrangement.spacedBy(RedHopeSpacing.xs)) {
-                        RedHopeTextButton(text = "Partners", onClick = onOpenEcosystemPartners)
-                        RedHopeTextButton(text = "Refresh", onClick = onRefresh)
-                    }
+                    RedHopeTextButton(text = "Partners", onClick = onOpenEcosystemPartners)
                 }
             )
         }
@@ -83,11 +83,7 @@ fun SearchScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(RedHopeSpacing.xs)
                     ) {
-                        Icon(
-                            imageVector = Icons.Outlined.AutoAwesome,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
-                        )
+                        JyotiAiLogo(size = 20.dp)
                         Text(
                             text = "Natural-Language Search",
                             style = MaterialTheme.typography.titleSmall,

@@ -1,31 +1,69 @@
 package com.redhope.app.ui.feature.auth
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.dp
 import com.redhope.app.domain.model.BloodGroup
+import com.redhope.app.ui.components.BadgeTone
 import com.redhope.app.ui.components.BloodGroupSelector
 import com.redhope.app.ui.components.RedHopeCard
+import com.redhope.app.ui.components.RedHopeDivider
 import com.redhope.app.ui.components.RedHopeErrorBanner
+import com.redhope.app.ui.components.RedHopeLogoFull
+import com.redhope.app.ui.components.RedHopeOutlinedButton
 import com.redhope.app.ui.components.RedHopePrimaryButton
-import com.redhope.app.ui.components.RedHopeScreenHeader
+import com.redhope.app.ui.components.RedHopeProgressBar
+import com.redhope.app.ui.components.RedHopeSelectableChip
+import com.redhope.app.ui.components.RedHopeStatusBadge
 import com.redhope.app.ui.components.RedHopeTextButton
 import com.redhope.app.ui.components.RedHopeTextField
 import com.redhope.app.ui.theme.RedHopeSpacing
+import kotlinx.coroutines.launch
 
+private val SIGNUP_STEP_TITLES = listOf(
+    "Your Identity",
+    "Contact & City",
+    "Donor Profile",
+    "Secure Account"
+)
+
+private val QUICK_CITIES = listOf("Bengaluru", "Mumbai", "Delhi", "Hyderabad", "Chennai", "Pune")
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun RegisterScreen(
     state: RegisterFormState,
@@ -36,103 +74,340 @@ fun RegisterScreen(
     onStateChange: (String) -> Unit,
     onBloodGroupChange: (BloodGroup?) -> Unit,
     onPasswordChange: (String) -> Unit,
+    onValidateStep: (Int) -> Boolean,
     onSubmit: () -> Unit,
     onNavigateToLogin: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val pagerState = rememberPagerState(pageCount = { SIGNUP_STEP_TITLES.size })
+    val scope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
+    var passwordVisible by remember { mutableStateOf(false) }
+
     Column(
         modifier = modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
             .padding(RedHopeSpacing.lg),
         verticalArrangement = Arrangement.spacedBy(RedHopeSpacing.md)
     ) {
-        RedHopeScreenHeader(
-            title = "Create Account",
-            subtitle = "Join RedHope to search blood or register as a donor"
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            RedHopeLogoFull(height = 26.dp)
+            RedHopeStatusBadge(
+                text = "Step ${pagerState.currentPage + 1} of ${SIGNUP_STEP_TITLES.size}",
+                tone = BadgeTone.PRIMARY
+            )
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(RedHopeSpacing.xs)) {
+            Text(
+                text = SIGNUP_STEP_TITLES[pagerState.currentPage],
+                style = MaterialTheme.typography.headlineMedium,
+                color = MaterialTheme.colorScheme.onBackground
+            )
+            RedHopeProgressBar(
+                progress = (pagerState.currentPage + 1).toFloat() / SIGNUP_STEP_TITLES.size.toFloat()
+            )
+        }
 
         if (state.authError != null) {
             RedHopeErrorBanner(message = state.authError)
         }
 
-        RedHopeCard(modifier = Modifier.fillMaxWidth()) {
-            RedHopeTextField(
-                value = state.fullName,
-                onValueChange = onNameChange,
-                label = "Full Name",
-                errorMessage = state.fullNameError
-            )
-            Spacer(modifier = Modifier.height(RedHopeSpacing.md))
+        HorizontalPager(
+            state = pagerState,
+            userScrollEnabled = false,
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+        ) { page ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(RedHopeSpacing.md)
+            ) {
+                when (page) {
+                    0 -> {
+                        RedHopeCard(modifier = Modifier.fillMaxWidth()) {
+                            Text(
+                                text = "Let's start with your name and email",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Spacer(modifier = Modifier.height(RedHopeSpacing.xs))
+                            Text(
+                                text = "Used to personalize emergency alerts and donor recognition.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(modifier = Modifier.height(RedHopeSpacing.md))
 
-            RedHopeTextField(
-                value = state.email,
-                onValueChange = onEmailChange,
-                label = "Email",
-                errorMessage = state.emailError,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email)
-            )
-            Spacer(modifier = Modifier.height(RedHopeSpacing.md))
+                            RedHopeTextField(
+                                value = state.fullName,
+                                onValueChange = onNameChange,
+                                label = "Full Name",
+                                placeholder = "Aarav Sharma",
+                                errorMessage = state.fullNameError
+                            )
+                            Spacer(modifier = Modifier.height(RedHopeSpacing.md))
 
-            RedHopeTextField(
-                value = state.phone,
-                onValueChange = onPhoneChange,
-                label = "Phone Number",
-                placeholder = "+91 98765 43210",
-                errorMessage = state.phoneError,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone)
-            )
-            Spacer(modifier = Modifier.height(RedHopeSpacing.md))
+                            RedHopeTextField(
+                                value = state.email,
+                                onValueChange = onEmailChange,
+                                label = "Email",
+                                placeholder = "name@example.org",
+                                errorMessage = state.emailError,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email)
+                            )
+                        }
+                    }
 
-            RedHopeTextField(
-                value = state.city,
-                onValueChange = onCityChange,
-                label = "City",
-                errorMessage = state.cityError
-            )
-            Spacer(modifier = Modifier.height(RedHopeSpacing.md))
+                    1 -> {
+                        RedHopeCard(modifier = Modifier.fillMaxWidth()) {
+                            Text(
+                                text = "Where can we reach you?",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Spacer(modifier = Modifier.height(RedHopeSpacing.xs))
+                            Text(
+                                text = "Helps match nearby blood banks, camps, and urgent requests.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(modifier = Modifier.height(RedHopeSpacing.md))
 
-            RedHopeTextField(
-                value = state.state,
-                onValueChange = onStateChange,
-                label = "State (Optional)"
-            )
-            Spacer(modifier = Modifier.height(RedHopeSpacing.md))
+                            RedHopeTextField(
+                                value = state.phone,
+                                onValueChange = onPhoneChange,
+                                label = "Phone Number",
+                                placeholder = "+91 98765 43210",
+                                errorMessage = state.phoneError,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone)
+                            )
+                            Spacer(modifier = Modifier.height(RedHopeSpacing.md))
 
-            Text(
-                text = "Register as Donor Now? (Optional)",
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Spacer(modifier = Modifier.height(RedHopeSpacing.sm))
-            BloodGroupSelector(
-                selectedBloodGroup = state.bloodGroup,
-                onSelect = onBloodGroupChange
-            )
-            Spacer(modifier = Modifier.height(RedHopeSpacing.md))
+                            RedHopeTextField(
+                                value = state.city,
+                                onValueChange = onCityChange,
+                                label = "City",
+                                placeholder = "Bengaluru",
+                                errorMessage = state.cityError
+                            )
+                            Spacer(modifier = Modifier.height(RedHopeSpacing.sm))
 
-            RedHopeTextField(
-                value = state.password,
-                onValueChange = onPasswordChange,
-                label = "Password (min 8 characters)",
-                errorMessage = state.passwordError,
-                visualTransformation = PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
-            )
-            Spacer(modifier = Modifier.height(RedHopeSpacing.lg))
+                            Text(
+                                text = "Quick select city",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(modifier = Modifier.height(RedHopeSpacing.xs))
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(RedHopeSpacing.xs),
+                                verticalArrangement = Arrangement.spacedBy(RedHopeSpacing.xs)
+                            ) {
+                                QUICK_CITIES.forEach { city ->
+                                    RedHopeSelectableChip(
+                                        label = city,
+                                        selected = state.city.equals(city, ignoreCase = true),
+                                        onClick = { onCityChange(city) }
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(RedHopeSpacing.md))
 
-            RedHopePrimaryButton(
-                text = if (state.isSubmitting) "Creating account..." else "Create Account",
-                onClick = onSubmit,
-                enabled = !state.isSubmitting,
+                            RedHopeTextField(
+                                value = state.state,
+                                onValueChange = onStateChange,
+                                label = "State (Optional)",
+                                placeholder = "Karnataka"
+                            )
+                        }
+                    }
+
+                    2 -> {
+                        RedHopeCard(modifier = Modifier.fillMaxWidth()) {
+                            Text(
+                                text = "Register as a Blood Donor? (Optional)",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Spacer(modifier = Modifier.height(RedHopeSpacing.xs))
+                            Text(
+                                text = "Select your blood group now or skip and join anytime from Donor Hub.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(modifier = Modifier.height(RedHopeSpacing.md))
+
+                            BloodGroupSelector(
+                                selectedBloodGroup = state.bloodGroup,
+                                onSelect = onBloodGroupChange
+                            )
+
+                            AnimatedVisibility(visible = state.bloodGroup != null) {
+                                Column {
+                                    Spacer(modifier = Modifier.height(RedHopeSpacing.md))
+                                    RedHopeDivider()
+                                    Spacer(modifier = Modifier.height(RedHopeSpacing.sm))
+                                    RedHopeStatusBadge(
+                                        text = "Donor Opt-In: ${state.bloodGroup?.label ?: ""}",
+                                        tone = BadgeTone.SUCCESS
+                                    )
+                                    Spacer(modifier = Modifier.height(RedHopeSpacing.xs))
+                                    Text(
+                                        text = "You will be notified of nearby urgent requests matching ${state.bloodGroup?.label ?: "your group"}.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+
+                            if (state.bloodGroup != null) {
+                                Spacer(modifier = Modifier.height(RedHopeSpacing.sm))
+                                RedHopeTextButton(
+                                    text = "Skip donor registration for now",
+                                    onClick = { onBloodGroupChange(null) }
+                                )
+                            }
+                        }
+                    }
+
+                    3 -> {
+                        RedHopeCard(modifier = Modifier.fillMaxWidth()) {
+                            Text(
+                                text = "Create your password",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Spacer(modifier = Modifier.height(RedHopeSpacing.xs))
+                            Text(
+                                text = "Use at least 8 characters to keep your RedHope account secure.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(modifier = Modifier.height(RedHopeSpacing.md))
+
+                            RedHopeTextField(
+                                value = state.password,
+                                onValueChange = onPasswordChange,
+                                label = "Password (min 8 characters)",
+                                errorMessage = state.passwordError,
+                                visualTransformation = if (passwordVisible) {
+                                    VisualTransformation.None
+                                } else {
+                                    PasswordVisualTransformation()
+                                },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                                trailingIcon = {
+                                    IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                                        Icon(
+                                            imageVector = if (passwordVisible) {
+                                                Icons.Outlined.VisibilityOff
+                                            } else {
+                                                Icons.Outlined.Visibility
+                                            },
+                                            contentDescription = if (passwordVisible) "Hide password" else "Show password"
+                                        )
+                                    }
+                                }
+                            )
+
+                            Spacer(modifier = Modifier.height(RedHopeSpacing.sm))
+                            val strength = (state.password.length.coerceAtMost(12) / 12f)
+                            RedHopeProgressBar(progress = strength)
+                            Spacer(modifier = Modifier.height(RedHopeSpacing.xs))
+                            Text(
+                                text = when {
+                                    state.password.isEmpty() -> "Enter a password"
+                                    state.password.length < 8 -> "Too short (${state.password.length}/8)"
+                                    state.password.length < 11 -> "Good password strength"
+                                    else -> "Strong password"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+
+                            Spacer(modifier = Modifier.height(RedHopeSpacing.md))
+                            RedHopeDivider()
+                            Spacer(modifier = Modifier.height(RedHopeSpacing.md))
+
+                            Text(
+                                text = "Account Summary",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(modifier = Modifier.height(RedHopeSpacing.xs))
+                            Text(
+                                text = "${state.fullName.ifBlank { "—" }} • ${state.email.ifBlank { "—" }}",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "${state.city.ifBlank { "—" }} • ${state.bloodGroup?.label ?: "Standard Member"}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(RedHopeSpacing.sm)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(RedHopeSpacing.sm)
+            ) {
+                if (pagerState.currentPage > 0) {
+                    RedHopeOutlinedButton(
+                        text = "Back",
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            scope.launch {
+                                pagerState.animateScrollToPage(pagerState.currentPage - 1)
+                            }
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                if (pagerState.currentPage < SIGNUP_STEP_TITLES.lastIndex) {
+                    RedHopePrimaryButton(
+                        text = "Continue",
+                        onClick = {
+                            if (onValidateStep(pagerState.currentPage)) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                scope.launch {
+                                    pagerState.animateScrollToPage(pagerState.currentPage + 1)
+                                }
+                            }
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                } else {
+                    RedHopePrimaryButton(
+                        text = if (state.isSubmitting) "Creating account..." else "Create Account",
+                        onClick = {
+                            if (onValidateStep(pagerState.currentPage)) {
+                                onSubmit()
+                            }
+                        },
+                        enabled = !state.isSubmitting,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+
+            RedHopeTextButton(
+                text = "Already have an account? Sign in",
+                onClick = onNavigateToLogin,
                 modifier = Modifier.fillMaxWidth()
             )
         }
-
-        RedHopeTextButton(
-            text = "Already have an account? Sign in",
-            onClick = onNavigateToLogin,
-            modifier = Modifier.fillMaxWidth()
-        )
     }
 }

@@ -49,6 +49,9 @@ class ApiClient(
     suspend fun put(path: String, bodyJson: String): String =
         execute("PUT", path, bodyJson)
 
+    suspend fun delete(path: String): String =
+        execute("DELETE", path, null)
+
     private suspend fun execute(
         method: String,
         path: String,
@@ -67,6 +70,7 @@ class ApiClient(
             "POST" -> builder.post(requestBody ?: "".toRequestBody(jsonMediaType))
             "PATCH" -> builder.patch(requestBody ?: "".toRequestBody(jsonMediaType))
             "PUT" -> builder.put(requestBody ?: "".toRequestBody(jsonMediaType))
+            "DELETE" -> builder.delete()
             else -> throw IllegalArgumentException("Unsupported HTTP method: $method")
         }
 

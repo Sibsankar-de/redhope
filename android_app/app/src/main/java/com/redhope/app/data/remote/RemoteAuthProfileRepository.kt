@@ -9,28 +9,47 @@ import com.redhope.app.data.remote.dto.RegisterRequestDto
 import com.redhope.app.data.remote.dto.UpdateDonorRequestDto
 import com.redhope.app.data.remote.dto.UpdateProfileRequestDto
 import com.redhope.app.data.remote.dto.UserDto
+import com.redhope.app.data.remote.dto.UserProfileSummaryDto
 import com.redhope.app.data.remote.dto.toDomain
 import com.redhope.app.domain.model.BloodGroup
 import com.redhope.app.domain.model.DonorRegistration
+import com.redhope.app.domain.model.UserActivitySummary
 import com.redhope.app.domain.model.UserProfile
 import com.redhope.app.domain.repository.AuthRepository
 import com.redhope.app.domain.repository.ProfileRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
+
+@Serializable
+private data class CachedUserSessionDto(
+    val id: String,
+    val fullName: String,
+    val email: String,
+    val phone: String = "",
+    val city: String = "",
+    val state: String = "",
+    val address: String = "",
+    val donor: DonorDto? = null
+)
 
 class RemoteAuthProfileRepository(
     private val apiClient: ApiClient,
     private val tokenStore: TokenStore
 ) : AuthRepository, ProfileRepository {
 
-    private val _currentUser = MutableStateFlow<UserProfile?>(null)
+    private val _currentUser = MutableStateFlow(loadInitialSessionUser())
     override val currentUser: StateFlow<UserProfile?> = _currentUser.asStateFlow()
     override val profile: StateFlow<UserProfile?> = _currentUser.asStateFlow()
 
+    private val _activitySummary = MutableStateFlow<UserActivitySummary?>(null)
+    override val activitySummary: StateFlow<UserActivitySummary?> = _activitySummary.asStateFlow()
+
     override suspend fun restoreSession() {
-        if (tokenStore.getToken().isNullOrBlank()) {
+        if (!tokenStore.isLoggedIn() && tokenStore.getToken().isNullOrBlank()) {
+            tokenStore.saveCachedUserJson(null)
             _currentUser.value = null
             return
         }
@@ -43,11 +62,13 @@ class RemoteAuthProfileRepository(
         }
 
         result.fold(
-            onSuccess = { _currentUser.value = it },
+            onSuccess = { freshUser ->
+                persistSessionUser(freshUser)
+                _currentUser.value = freshUser
+            },
             onFailure = { err ->
                 if (err is ApiException && err.statusCode == 401) {
-                    tokenStore.saveToken(null)
-                    _currentUser.value = null
+                    clearSessionState()
                 }
             }
         )
@@ -62,6 +83,7 @@ class RemoteAuthProfileRepository(
         tokenStore.saveToken(authResponse.accessToken)
         val donor = fetchSelfDonorOrNull()
         val user = authResponse.user.toDomain(donorOverride = donor)
+        persistSessionUser(user)
         _currentUser.value = user
         user
     }
@@ -99,12 +121,19 @@ class RemoteAuthProfileRepository(
             user = user.copy(donorRegistration = donor)
         }
         _currentUser.value = user
+        persistSessionUser(user)
         user
     }
 
     override suspend fun logout() {
-        tokenStore.saveToken(null)
-        _currentUser.value = null
+        clearSessionState()
+    }
+
+    override suspend fun refreshActivitySummary(): Result<UserActivitySummary> = runCatching {
+        val raw = apiClient.get("/api/v1/users/me/summary")
+        val summary = apiClient.json.decodeFromString<UserProfileSummaryDto>(raw).toDomain()
+        _activitySummary.value = summary
+        summary
     }
 
     override suspend fun updateProfile(
@@ -129,6 +158,7 @@ class RemoteAuthProfileRepository(
         val raw = apiClient.patch("/api/v1/users/me", body)
         val updatedDto = apiClient.json.decodeFromString<UserDto>(raw)
         val updated = updatedDto.toDomain(donorOverride = current.donorRegistration)
+        persistSessionUser(updated)
         _currentUser.value = updated
         updated
     }
@@ -142,6 +172,7 @@ class RemoteAuthProfileRepository(
             ?: throw IllegalStateException("User is not signed in.")
         val donor = registerDonorInternal(bloodGroup, lastDonationDate, medicalNotes)
         val updated = current.copy(donorRegistration = donor)
+        persistSessionUser(updated)
         _currentUser.value = updated
         updated
     }
@@ -166,6 +197,7 @@ class RemoteAuthProfileRepository(
         val raw = apiClient.patch("/api/v1/donors/me", body)
         val donorDto = apiClient.json.decodeFromString<DonorDto>(raw)
         val updated = current.copy(donorRegistration = donorDto.toDomain())
+        persistSessionUser(updated)
         _currentUser.value = updated
         updated
     }
@@ -192,4 +224,68 @@ class RemoteAuthProfileRepository(
             val raw = apiClient.get("/api/v1/donors/me")
             apiClient.json.decodeFromString<DonorDto>(raw).toDomain()
         }.getOrNull()
+
+    private fun loadInitialSessionUser(): UserProfile? {
+        if (!tokenStore.isLoggedIn()) return null
+        val cachedJson = tokenStore.getCachedUserJson()
+        if (!cachedJson.isNullOrBlank()) {
+            runCatching {
+                val cached = apiClient.json.decodeFromString<CachedUserSessionDto>(cachedJson)
+                return UserProfile(
+                    id = cached.id,
+                    fullName = cached.fullName,
+                    email = cached.email,
+                    phone = cached.phone,
+                    city = cached.city,
+                    state = cached.state,
+                    address = cached.address,
+                    donorRegistration = cached.donor?.toDomain()
+                )
+            }
+        }
+        return UserProfile(
+            id = "pending_session",
+            fullName = "RedHope Member",
+            email = "",
+            phone = "",
+            city = "",
+            state = "",
+            address = "",
+            donorRegistration = null
+        )
+    }
+
+    private fun persistSessionUser(user: UserProfile) {
+        tokenStore.setLoggedIn(true)
+        val donorDto = user.donorRegistration?.let {
+            DonorDto(
+                id = user.id,
+                bloodGroup = it.bloodGroup.apiValue,
+                isAvailable = it.isAvailable,
+                lastDonationDate = it.lastDonationDate.ifBlank { null },
+                medicalNotes = it.medicalNotes.ifBlank { null }
+            )
+        }
+        val payload = apiClient.json.encodeToString(
+            CachedUserSessionDto(
+                id = user.id,
+                fullName = user.fullName,
+                email = user.email,
+                phone = user.phone,
+                city = user.city,
+                state = user.state,
+                address = user.address,
+                donor = donorDto
+            )
+        )
+        tokenStore.saveCachedUserJson(payload)
+    }
+
+    private fun clearSessionState() {
+        tokenStore.saveToken(null)
+        tokenStore.setLoggedIn(false)
+        tokenStore.saveCachedUserJson(null)
+        _currentUser.value = null
+        _activitySummary.value = null
+    }
 }

@@ -67,10 +67,7 @@ fun DonorNetworkScreen(
         item {
             RedHopeScreenHeader(
                 title = "Donor History & Milestones",
-                subtitle = "Track donations, eligibility & recognition",
-                trailingAction = {
-                    RedHopeTextButton(text = "Back", onClick = onBack)
-                }
+                onBack = onBack
             )
         }
 

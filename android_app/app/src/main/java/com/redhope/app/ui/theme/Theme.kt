@@ -27,9 +27,16 @@ data class RedHopeStatusColors(
     val infoContainer: Color
 )
 
+@Immutable
+data class RedHopeNeumorphicColors(
+    val highlight: Color,
+    val shadow: Color,
+    val insetBackground: Color
+)
+
 private val LightStatusColors = RedHopeStatusColors(
     success = StatusSuccessLight,
-    onSuccessContainer = StatusSuccessLight,
+    onSuccessContainer = GreenDeep,
     successContainer = StatusSuccessContainerLight,
     warning = StatusWarningLight,
     onWarningContainer = StatusWarningLight,
@@ -41,7 +48,7 @@ private val LightStatusColors = RedHopeStatusColors(
 
 private val DarkStatusColors = RedHopeStatusColors(
     success = StatusSuccessDark,
-    onSuccessContainer = StatusSuccessDark,
+    onSuccessContainer = GreenOnContainerDark,
     successContainer = StatusSuccessContainerDark,
     warning = StatusWarningDark,
     onWarningContainer = StatusWarningDark,
@@ -51,50 +58,69 @@ private val DarkStatusColors = RedHopeStatusColors(
     infoContainer = StatusInfoContainerDark
 )
 
+private val LightNeumorphicColors = RedHopeNeumorphicColors(
+    highlight = NeumorphicHighlightLight,
+    shadow = NeumorphicShadowLight,
+    insetBackground = SurfaceVariantLight
+)
+
+private val DarkNeumorphicColors = RedHopeNeumorphicColors(
+    highlight = NeumorphicHighlightDark,
+    shadow = NeumorphicShadowDark,
+    insetBackground = BackgroundDark
+)
+
 val LocalRedHopeStatusColors = staticCompositionLocalOf { LightStatusColors }
+val LocalRedHopeNeumorphicColors = staticCompositionLocalOf { LightNeumorphicColors }
 
 private val DarkColorScheme = darkColorScheme(
-    primary = RedTertiary,
-    onPrimary = SwissCharcoal,
-    primaryContainer = RedContainerDark,
-    onPrimaryContainer = RedOnContainerDark,
-    secondary = RedSecondary,
-    onSecondary = SwissWhite,
-    tertiary = RedPrimary,
-    background = SwissDarkBackground,
-    onBackground = SwissDarkOnSurface,
-    surface = SwissDarkSurface,
-    onSurface = SwissDarkOnSurface,
-    surfaceVariant = SwissDarkSurfaceVariant,
-    onSurfaceVariant = SwissDarkOnSurfaceMuted,
-    outline = SwissBorderDark,
-    outlineVariant = SwissBorderSubtleDark,
-    error = RedTertiary,
-    onError = SwissCharcoal,
-    errorContainer = RedContainerDark,
-    onErrorContainer = RedOnContainerDark
+    primary = GreenPrimaryDark,
+    onPrimary = GreenOnPrimaryDark,
+    primaryContainer = GreenPrimaryContainerDark,
+    onPrimaryContainer = GreenOnContainerDark,
+    secondary = SageSecondaryDark,
+    onSecondary = GreenOnPrimaryDark,
+    secondaryContainer = SurfaceVariantDark,
+    onSecondaryContainer = TextPrimaryDark,
+    tertiary = EmergencyRedDark,
+    onTertiary = TextPrimaryDark,
+    background = BackgroundDark,
+    onBackground = TextPrimaryDark,
+    surface = SurfaceDark,
+    onSurface = TextPrimaryDark,
+    surfaceVariant = SurfaceVariantDark,
+    onSurfaceVariant = TextSecondaryDark,
+    outline = OutlineDark,
+    outlineVariant = OutlineSubtleDark,
+    error = EmergencyRedDark,
+    onError = TextPrimaryDark,
+    errorContainer = EmergencyRedContainerDark,
+    onErrorContainer = EmergencyRedOnContainerDark
 )
 
 private val LightColorScheme = lightColorScheme(
-    primary = RedPrimaryLight,
-    onPrimary = SwissWhite,
-    primaryContainer = RedContainerLight,
-    onPrimaryContainer = RedOnContainerLight,
-    secondary = RedSecondaryLight,
-    onSecondary = SwissWhite,
-    tertiary = RedTertiaryLight,
-    background = SwissOffWhite,
-    onBackground = SwissCharcoal,
-    surface = SwissWhite,
-    onSurface = SwissCharcoal,
-    surfaceVariant = SwissSurfaceMutedLight,
-    onSurfaceVariant = SwissCharcoalMuted,
-    outline = SwissBorderLight,
-    outlineVariant = SwissBorderSubtleLight,
-    error = RedPrimary,
-    onError = SwissWhite,
-    errorContainer = RedContainerLight,
-    onErrorContainer = RedOnContainerLight
+    primary = GreenPrimary,
+    onPrimary = SurfaceLight,
+    primaryContainer = GreenPrimaryContainer,
+    onPrimaryContainer = GreenDeep,
+    secondary = SageSecondary,
+    onSecondary = TextPrimaryLight,
+    secondaryContainer = SageSecondaryContainer,
+    onSecondaryContainer = TextPrimaryLight,
+    tertiary = EmergencyRed,
+    onTertiary = SurfaceLight,
+    background = BackgroundLight,
+    onBackground = TextPrimaryLight,
+    surface = SurfaceLight,
+    onSurface = TextPrimaryLight,
+    surfaceVariant = SurfaceVariantLight,
+    onSurfaceVariant = TextSecondaryLight,
+    outline = OutlineLight,
+    outlineVariant = OutlineSubtleLight,
+    error = EmergencyRed,
+    onError = SurfaceLight,
+    errorContainer = EmergencyRedContainer,
+    onErrorContainer = EmergencyRedOnContainer
 )
 
 @Composable
@@ -114,8 +140,12 @@ fun RedHopeTheme(
     }
 
     val statusColors = if (darkTheme) DarkStatusColors else LightStatusColors
+    val neumorphicColors = if (darkTheme) DarkNeumorphicColors else LightNeumorphicColors
 
-    CompositionLocalProvider(LocalRedHopeStatusColors provides statusColors) {
+    CompositionLocalProvider(
+        LocalRedHopeStatusColors provides statusColors,
+        LocalRedHopeNeumorphicColors provides neumorphicColors
+    ) {
         MaterialTheme(
             colorScheme = colorScheme,
             typography = Typography,

@@ -39,10 +39,7 @@ fun NotificationPreferencesScreen(
         item {
             RedHopeScreenHeader(
                 title = "Notification Preferences",
-                subtitle = "Control donor alerts, radius & reminders",
-                trailingAction = {
-                    RedHopeTextButton(text = "Done", onClick = onBack)
-                }
+                onBack = onBack
             )
         }
 

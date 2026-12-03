@@ -3,29 +3,32 @@ package com.redhope.app.ui.navigation
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.Bloodtype
-import androidx.compose.material.icons.outlined.Groups
-import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Explore
+import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Person
-import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
+import androidx.compose.material.icons.outlined.VolunteerActivism
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
@@ -35,9 +38,10 @@ import androidx.navigation.compose.rememberNavController
 import com.redhope.app.di.AppContainer
 import com.redhope.app.domain.model.FeedbackTargetType
 import com.redhope.app.domain.model.JyotiNavigationTarget
-import com.redhope.app.ui.components.RedHopeDivider
+import com.redhope.app.ui.components.JyotiAiLogo
 import com.redhope.app.ui.feature.auth.AuthViewModel
 import com.redhope.app.ui.feature.auth.LoginScreen
+import com.redhope.app.ui.feature.auth.OnboardingScreen
 import com.redhope.app.ui.feature.auth.RegisterScreen
 import com.redhope.app.ui.feature.community.CommunityScreen
 import com.redhope.app.ui.feature.community.CommunityTab
@@ -46,11 +50,13 @@ import com.redhope.app.ui.feature.donor.DonorNetworkScreen
 import com.redhope.app.ui.feature.donor.DonorNetworkViewModel
 import com.redhope.app.ui.feature.ecosystem.EcosystemPartnersScreen
 import com.redhope.app.ui.feature.ecosystem.EcosystemViewModel
+import com.redhope.app.ui.feature.home.HomeScreen
 import com.redhope.app.ui.feature.jyoti.JyotiScreen
 import com.redhope.app.ui.feature.jyoti.JyotiViewModel
 import com.redhope.app.ui.feature.notifications.NotificationPreferencesScreen
 import com.redhope.app.ui.feature.notifications.NotificationsScreen
 import com.redhope.app.ui.feature.notifications.NotificationsViewModel
+import com.redhope.app.ui.feature.profile.EditProfileScreen
 import com.redhope.app.ui.feature.profile.ProfileScreen
 import com.redhope.app.ui.feature.profile.ProfileViewModel
 import com.redhope.app.ui.feature.requests.CreateRequestScreen
@@ -60,11 +66,17 @@ import com.redhope.app.ui.feature.requests.RequestsViewModel
 import com.redhope.app.ui.feature.search.OrganizationDetailScreen
 import com.redhope.app.ui.feature.search.SearchScreen
 import com.redhope.app.ui.feature.search.SearchViewModel
-import com.redhope.app.ui.theme.RedHopeShapes
+import com.redhope.app.ui.feature.settings.SettingsScreen
+import com.redhope.app.ui.theme.LocalAppStrings
+import com.redhope.app.ui.theme.RedHopeElevation
+import com.redhope.app.ui.theme.appStringsFor
+import com.redhope.app.ui.theme.applyAppLocale
 
 private object Routes {
+    const val ONBOARDING = "onboarding"
     const val LOGIN = "login"
     const val REGISTER = "register"
+    const val HOME = "home"
     const val SEARCH = "search"
     const val ORGANIZATION_DETAIL = "organization_detail"
     const val REQUESTS = "requests"
@@ -75,6 +87,8 @@ private object Routes {
     const val NOTIFICATIONS = "notifications"
     const val NOTIFICATION_PREFERENCES = "notification_preferences"
     const val PROFILE = "profile"
+    const val EDIT_PROFILE = "edit_profile"
+    const val SETTINGS = "settings"
     const val JYOTI = "jyoti"
     const val ECOSYSTEM_PARTNERS = "ecosystem_partners"
 }
@@ -84,10 +98,9 @@ private enum class TopLevelTab(
     val label: String,
     val icon: ImageVector
 ) {
-    SEARCH(Routes.SEARCH, "Search", Icons.Outlined.Search),
-    REQUESTS(Routes.REQUESTS, "Requests", Icons.Outlined.Bloodtype),
-    COMMUNITY(Routes.COMMUNITY, "Community", Icons.Outlined.Groups),
-    ALERTS(Routes.NOTIFICATIONS, "Alerts", Icons.Outlined.Notifications),
+    HOME(Routes.HOME, "Home", Icons.Outlined.Home),
+    EXPLORE(Routes.SEARCH, "Explore", Icons.Outlined.Explore),
+    DONATE(Routes.COMMUNITY, "Donate", Icons.Outlined.VolunteerActivism),
     PROFILE(Routes.PROFILE, "Profile", Icons.Outlined.Person)
 }
 
@@ -98,28 +111,48 @@ fun RedHopeApp(
 ) {
     val authViewModel = remember(container) { AuthViewModel(container.authRepository) }
     val currentUser by authViewModel.currentUser.collectAsState()
+    val appPrefs by container.ecosystemRepository.preferences.collectAsState()
+    val context = LocalContext.current
 
-    if (currentUser == null) {
+    LaunchedEffect(appPrefs.preferredLanguage) {
+        applyAppLocale(context, appPrefs.preferredLanguage)
+    }
+
+    CompositionLocalProvider(
+        LocalAppStrings provides appStringsFor(appPrefs.preferredLanguage)
+    ) {
+        if (currentUser == null) {
         val navController = rememberNavController()
         val loginState by authViewModel.loginState.collectAsState()
         val registerState by authViewModel.registerState.collectAsState()
 
-        Scaffold(
+        val strings = LocalAppStrings.current
+
+    Scaffold(
             modifier = modifier.fillMaxSize(),
             containerColor = MaterialTheme.colorScheme.background
         ) { innerPadding ->
             NavHost(
                 navController = navController,
-                startDestination = Routes.LOGIN,
+                startDestination = Routes.ONBOARDING,
                 modifier = Modifier.padding(innerPadding)
             ) {
+                composable(Routes.ONBOARDING) {
+                    OnboardingScreen(
+                        onGetStarted = { navController.navigate(Routes.REGISTER) },
+                        onSignIn = { navController.navigate(Routes.LOGIN) }
+                    )
+                }
                 composable(Routes.LOGIN) {
                     LoginScreen(
                         state = loginState,
                         onEmailChange = authViewModel::onLoginEmailChange,
                         onPasswordChange = authViewModel::onLoginPasswordChange,
                         onSubmit = authViewModel::submitLogin,
-                        onNavigateToRegister = { navController.navigate(Routes.REGISTER) }
+                        onNavigateToRegister = { navController.navigate(Routes.REGISTER) },
+                        onNavigateToOnboarding = {
+                            navController.popBackStack(Routes.ONBOARDING, inclusive = false)
+                        }
                     )
                 }
                 composable(Routes.REGISTER) {
@@ -132,8 +165,13 @@ fun RedHopeApp(
                         onStateChange = authViewModel::onRegisterStateChange,
                         onBloodGroupChange = authViewModel::onRegisterBloodGroupChange,
                         onPasswordChange = authViewModel::onRegisterPasswordChange,
+                        onValidateStep = authViewModel::validateRegisterStep,
                         onSubmit = authViewModel::submitRegister,
-                        onNavigateToLogin = { navController.popBackStack() }
+                        onNavigateToLogin = {
+                            navController.navigate(Routes.LOGIN) {
+                                launchSingleTop = true
+                            }
+                        }
                     )
                 }
             }
@@ -144,6 +182,7 @@ fun RedHopeApp(
             onLogout = authViewModel::logout,
             modifier = modifier
         )
+    }
     }
 }
 
@@ -216,6 +255,13 @@ private fun AuthenticatedShell(
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
     val showBottomBar = currentRoute in TopLevelTab.entries.map { it.route }
+    var isFabCollapsed by remember { mutableStateOf(false) }
+
+    LaunchedEffect(currentRoute) {
+        isFabCollapsed = false
+    }
+
+    val strings = LocalAppStrings.current
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -224,27 +270,25 @@ private fun AuthenticatedShell(
             if (showBottomBar) {
                 ExtendedFloatingActionButton(
                     onClick = {
-                        jyotiViewModel.setCurrentScreen(currentRoute ?: Routes.SEARCH)
+                        jyotiViewModel.setCurrentScreen(currentRoute ?: Routes.HOME)
                         navController.navigate(Routes.JYOTI)
                     },
-                    shape = RedHopeShapes.medium,
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    expanded = !isFabCollapsed,
+                    shape = CircleShape,
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
                     elevation = FloatingActionButtonDefaults.elevation(
-                        defaultElevation = 0.dp,
-                        pressedElevation = 0.dp,
-                        focusedElevation = 0.dp,
-                        hoveredElevation = 0.dp
+                        defaultElevation = RedHopeElevation.floating,
+                        pressedElevation = RedHopeElevation.interactive,
+                        focusedElevation = RedHopeElevation.floating,
+                        hoveredElevation = RedHopeElevation.floating
                     ),
                     icon = {
-                        Icon(
-                            imageVector = Icons.Outlined.AutoAwesome,
-                            contentDescription = "Ask Jyoti"
-                        )
+                        JyotiAiLogo(size = 24.dp)
                     },
                     text = {
                         Text(
-                            text = "Ask Jyoti",
+                            text = strings.askJyoti,
                             style = MaterialTheme.typography.labelLarge
                         )
                     }
@@ -253,48 +297,46 @@ private fun AuthenticatedShell(
         },
         bottomBar = {
             if (showBottomBar) {
-                Column {
-                    RedHopeDivider()
-                    NavigationBar(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        tonalElevation = 0.dp
-                    ) {
-                        TopLevelTab.entries.forEach { tab ->
-                            val selected = currentRoute == tab.route
-                            NavigationBarItem(
-                                selected = selected,
-                                onClick = {
-                                    navController.navigate(tab.route) {
-                                        popUpTo(navController.graph.findStartDestination().id) {
-                                            saveState = true
-                                        }
-                                        launchSingleTop = true
-                                        restoreState = true
-                                    }
-                                },
-                                icon = {
-                                    if (tab == TopLevelTab.ALERTS && unreadCount > 0) {
-                                        BadgedBox(
-                                            badge = {
-                                                Badge {
-                                                    Text(text = unreadCount.toString())
-                                                }
-                                            }
-                                        ) {
-                                            Icon(imageVector = tab.icon, contentDescription = tab.label)
-                                        }
-                                    } else {
-                                        Icon(imageVector = tab.icon, contentDescription = tab.label)
-                                    }
-                                },
-                                label = {
-                                    Text(
-                                        text = tab.label,
-                                        style = MaterialTheme.typography.labelSmall
-                                    )
-                                }
-                            )
+                NavigationBar(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    tonalElevation = RedHopeElevation.interactive
+                ) {
+                    TopLevelTab.entries.forEach { tab ->
+                        val selected = currentRoute == tab.route
+                        val tabLabel = when (tab) {
+                            TopLevelTab.HOME -> strings.navHome
+                            TopLevelTab.EXPLORE -> strings.navExplore
+                            TopLevelTab.DONATE -> strings.navDonate
+                            TopLevelTab.PROFILE -> strings.navProfile
                         }
+                        NavigationBarItem(
+                            selected = selected,
+                            onClick = {
+                                navController.navigate(tab.route) {
+                                    popUpTo(navController.graph.findStartDestination().id) {
+                                        saveState = true
+                                    }
+                                    launchSingleTop = true
+                                    restoreState = true
+                                }
+                            },
+                            icon = {
+                                Icon(imageVector = tab.icon, contentDescription = tabLabel)
+                            },
+                            label = {
+                                Text(
+                                    text = tabLabel,
+                                    style = MaterialTheme.typography.labelSmall
+                                )
+                            },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = MaterialTheme.colorScheme.primary,
+                                selectedTextColor = MaterialTheme.colorScheme.primary,
+                                indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        )
                     }
                 }
             }
@@ -302,22 +344,49 @@ private fun AuthenticatedShell(
     ) { innerPadding ->
         NavHost(
             navController = navController,
-            startDestination = Routes.SEARCH,
+            startDestination = Routes.HOME,
             modifier = Modifier.padding(innerPadding)
         ) {
+            composable(Routes.HOME) {
+                HomeScreen(
+                    campaigns = campaigns,
+                    unreadAlertsCount = unreadCount,
+                    onJoinCampaign = communityViewModel::joinCampaign,
+                    onOpenSearch = { navController.navigate(Routes.SEARCH) },
+                    onOpenRequests = { navController.navigate(Routes.REQUESTS) },
+                    onOpenAlerts = { navController.navigate(Routes.NOTIFICATIONS) },
+                    onOpenDonorHub = { navController.navigate(Routes.DONOR_HUB) },
+                    onOpenCommunity = { navController.navigate(Routes.COMMUNITY) },
+                    onOpenPartners = { navController.navigate(Routes.ECOSYSTEM_PARTNERS) },
+                    onOpenJyoti = {
+                        jyotiViewModel.setCurrentScreen(Routes.HOME)
+                        navController.navigate(Routes.JYOTI)
+                    },
+                    onScrollChanged = { isFabCollapsed = it }
+                )
+            }
+
             composable(Routes.SEARCH) {
                 SearchScreen(
                     state = searchState,
                     onBloodGroupSelected = searchViewModel::onBloodGroupSelected,
                     onLocationQueryChange = searchViewModel::onLocationQueryChange,
                     onClearFilters = searchViewModel::clearFilters,
-                    onRefresh = searchViewModel::refreshSearch,
+                    onBack = { navController.popBackStack() },
                     onOrganizationClick = { orgId ->
                         searchViewModel.openOrganization(orgId)
                         navController.navigate(Routes.ORGANIZATION_DETAIL)
                     },
                     onNaturalLanguageQueryChange = searchViewModel::onNaturalLanguageQueryChange,
-                    onApplyNaturalLanguageSearch = searchViewModel::applyNaturalLanguageSearch,
+                    onApplyNaturalLanguageSearch = {
+                        val query = searchState.naturalLanguageQuery.trim()
+                        if (query.isNotEmpty()) {
+                            jyotiViewModel.setCurrentScreen(Routes.SEARCH)
+                            jyotiViewModel.sendQuickPrompt(query)
+                            searchViewModel.onNaturalLanguageQueryChange("")
+                            navController.navigate(Routes.JYOTI)
+                        }
+                    },
                     onOpenEcosystemPartners = { navController.navigate(Routes.ECOSYSTEM_PARTNERS) }
                 )
             }
@@ -357,10 +426,8 @@ private fun AuthenticatedShell(
                     onNearbyBloodGroupSelected = requestsViewModel::onNearbyBloodGroupSelected,
                     onNearbyLocationQueryChange = requestsViewModel::onNearbyLocationQueryChange,
                     onClearNearbyFilters = requestsViewModel::clearNearbyFilters,
-                    onRefreshClick = {
-                        requestsViewModel.refreshRequests()
-                        requestsViewModel.refreshNearbyRequests()
-                    },
+                    onBack = { navController.popBackStack() },
+                    onScrollChanged = { isFabCollapsed = it },
                     onCreateNewClick = { navController.navigate(Routes.CREATE_REQUEST) },
                     onOpenRequestDetail = { requestId ->
                         requestsViewModel.openRequestDetail(requestId)
@@ -435,6 +502,8 @@ private fun AuthenticatedShell(
                     onToggleCampReminder = communityViewModel::toggleCampReminder,
                     onJoinCampaign = communityViewModel::joinCampaign,
                     onOpenDonorHub = { navController.navigate(Routes.DONOR_HUB) },
+                    onBack = { navController.popBackStack() },
+                    onScrollChanged = { isFabCollapsed = it },
                     initiatives = ecosystemInitiatives,
                     onToggleRuralOnly = communityViewModel::toggleRuralOnly,
                     onVolunteerForInitiative = communityViewModel::volunteerForInitiative,
@@ -479,7 +548,9 @@ private fun AuthenticatedShell(
                         }
                     },
                     onMarkAllRead = notificationsViewModel::markAllAsRead,
-                    onOpenPreferences = { navController.navigate(Routes.NOTIFICATION_PREFERENCES) }
+                    onOpenPreferences = { navController.navigate(Routes.NOTIFICATION_PREFERENCES) },
+                    onBack = { navController.popBackStack() },
+                    onScrollChanged = { isFabCollapsed = it }
                 )
             }
 
@@ -494,6 +565,19 @@ private fun AuthenticatedShell(
             composable(Routes.PROFILE) {
                 ProfileScreen(
                     state = profileState,
+                    onEditProfile = { navController.navigate(Routes.EDIT_PROFILE) },
+                    onOpenSettings = { navController.navigate(Routes.SETTINGS) },
+                    onOpenDonorHistory = { navController.navigate(Routes.DONOR_HUB) },
+                    onOpenEcosystemPartners = { navController.navigate(Routes.ECOSYSTEM_PARTNERS) },
+                    onLogout = onLogout,
+                    onBack = { navController.popBackStack() },
+                    onScrollChanged = { isFabCollapsed = it }
+                )
+            }
+
+            composable(Routes.EDIT_PROFILE) {
+                EditProfileScreen(
+                    state = profileState,
                     onFullNameChange = profileViewModel::onFullNameChange,
                     onPhoneChange = profileViewModel::onPhoneChange,
                     onCityChange = profileViewModel::onCityChange,
@@ -505,16 +589,28 @@ private fun AuthenticatedShell(
                     onMedicalNotesChange = profileViewModel::onMedicalNotesChange,
                     onSaveProfile = profileViewModel::saveProfile,
                     onSaveDonorInfo = profileViewModel::saveDonorRegistration,
-                    onOpenDonorHistory = { navController.navigate(Routes.DONOR_HUB) },
-                    onLogout = onLogout,
+                    onBack = { navController.popBackStack() },
                     ecosystemPreferences = ecosystemPreferences,
                     onRuralModeToggle = ecosystemViewModel::updateRuralLowBandwidthMode,
                     onHighContrastToggle = ecosystemViewModel::updateHighContrastAccessibility,
                     onPreferredLanguageChange = { lang ->
                         ecosystemViewModel.updatePreferredLanguage(lang)
                         jyotiViewModel.onLanguageSelected(lang)
+                    }
+                )
+            }
+
+            composable(Routes.SETTINGS) {
+                SettingsScreen(
+                    preferences = ecosystemPreferences,
+                    onLanguageSelected = { lang ->
+                        ecosystemViewModel.updatePreferredLanguage(lang)
+                        jyotiViewModel.onLanguageSelected(lang)
                     },
-                    onOpenEcosystemPartners = { navController.navigate(Routes.ECOSYSTEM_PARTNERS) }
+                    onRuralModeToggle = ecosystemViewModel::updateRuralLowBandwidthMode,
+                    onHighContrastToggle = ecosystemViewModel::updateHighContrastAccessibility,
+                    onOpenNotificationPreferences = { navController.navigate(Routes.NOTIFICATION_PREFERENCES) },
+                    onBack = { navController.popBackStack() }
                 )
             }
 
@@ -545,6 +641,9 @@ private fun AuthenticatedShell(
                     onSendMessage = jyotiViewModel::sendMessage,
                     onQuickPromptClick = jyotiViewModel::sendQuickPrompt,
                     onClearChat = jyotiViewModel::clearConversation,
+                    onSelectConversation = jyotiViewModel::selectConversation,
+                    onDeleteConversation = jyotiViewModel::deleteConversation,
+                    onRefreshConversations = jyotiViewModel::refreshConversations,
                     onNavigate = { target ->
                         when (target) {
                             is JyotiNavigationTarget.Search -> {

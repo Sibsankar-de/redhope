@@ -12,10 +12,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.redhope.app.domain.model.CommunityCampaign
@@ -35,6 +40,7 @@ import com.redhope.app.ui.components.RedHopeSelectableChip
 import com.redhope.app.ui.components.RedHopeStatusBadge
 import com.redhope.app.ui.components.RedHopeTextButton
 import com.redhope.app.ui.components.RedHopeTextField
+import com.redhope.app.ui.theme.LocalAppStrings
 import com.redhope.app.ui.theme.RedHopeSpacing
 import java.util.Locale
 
@@ -51,6 +57,8 @@ fun CommunityScreen(
     onToggleCampReminder: (String, Boolean) -> Unit,
     onJoinCampaign: (String) -> Unit,
     onOpenDonorHub: () -> Unit,
+    onBack: () -> Unit = {},
+    onScrollChanged: (Boolean) -> Unit = {},
     initiatives: List<RegionalInitiative> = emptyList(),
     onToggleRuralOnly: () -> Unit = {},
     onVolunteerForInitiative: (String, VolunteerRole) -> Unit = { _, _ -> },
@@ -60,15 +68,25 @@ fun CommunityScreen(
     val filteredCamps = if (uiState.ruralOnly) camps.filter { it.isRuralOutreach } else camps
     val filteredCampaigns = if (uiState.ruralOnly) campaigns.filter { it.isRuralOutreach } else campaigns
     val filteredInitiatives = if (uiState.ruralOnly) initiatives.filter { it.isRuralOutreach } else initiatives
+    val listState = rememberLazyListState()
+    val isScrolled by remember {
+        derivedStateOf {
+            listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 20
+        }
+    }
+    LaunchedEffect(isScrolled) {
+        onScrollChanged(isScrolled)
+    }
     LazyColumn(
+        state = listState,
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(RedHopeSpacing.md),
         verticalArrangement = Arrangement.spacedBy(RedHopeSpacing.md)
     ) {
         item {
             RedHopeScreenHeader(
-                title = "Community & Camps",
-                subtitle = "Discover donation camps, drives & campaigns",
+                title = LocalAppStrings.current.titleCommunity,
+                onBack = onBack,
                 trailingAction = {
                     RedHopeTextButton(text = "Donor Hub", onClick = onOpenDonorHub)
                 }

@@ -99,6 +99,13 @@ data class JyotiActionChip(
     val target: JyotiNavigationTarget
 )
 
+data class JyotiConversationSummary(
+    val id: String,
+    val title: String,
+    val updatedAtLabel: String,
+    val messageCount: Int = 0
+)
+
 data class CampRecommendation(
     val camp: DonationCamp,
     val reason: String,

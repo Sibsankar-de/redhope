@@ -1,6 +1,7 @@
 package com.redhope.app.ui.feature.profile
 
 import com.redhope.app.domain.model.BloodGroup
+import com.redhope.app.domain.model.UserActivitySummary
 import com.redhope.app.domain.model.UserProfile
 import com.redhope.app.domain.repository.ProfileRepository
 import com.redhope.app.domain.validation.Validators
@@ -32,7 +33,9 @@ data class ProfileUiState(
     val donorBloodGroupError: String? = null,
     val feedbackMessage: String? = null,
     val errorMessage: String? = null,
-    val isSaving: Boolean = false
+    val isSaving: Boolean = false,
+    val activitySummary: UserActivitySummary = UserActivitySummary(),
+    val isLoadingSummary: Boolean = false
 )
 
 class ProfileViewModel(
@@ -67,6 +70,29 @@ class ProfileViewModel(
                     _uiState.value = ProfileUiState()
                 }
             }
+        }
+        scope.launch {
+            profileRepository.activitySummary.collect { summary ->
+                if (summary != null) {
+                    _uiState.update { it.copy(activitySummary = summary, isLoadingSummary = false) }
+                }
+            }
+        }
+        refreshSummary()
+    }
+
+    fun refreshSummary() {
+        _uiState.update { it.copy(isLoadingSummary = true) }
+        scope.launch {
+            val result = profileRepository.refreshActivitySummary()
+            result.fold(
+                onSuccess = { summary ->
+                    _uiState.update { it.copy(activitySummary = summary, isLoadingSummary = false) }
+                },
+                onFailure = {
+                    _uiState.update { it.copy(isLoadingSummary = false) }
+                }
+            )
         }
     }
 

@@ -17,10 +17,23 @@ object RedHopeStroke {
     val emphasis = 1.5.dp
 }
 
+object RedHopeElevation {
+    val none = 0.dp
+    val card = 1.dp
+    val interactive = 2.dp
+    val floating = 4.dp
+}
+
+object RedHopeNeumorphic {
+    val offset = 2.dp
+    val subtleOffset = 1.dp
+    val pressedOffset = 0.dp
+}
+
 val RedHopeShapes = Shapes(
-    extraSmall = RoundedCornerShape(4.dp),
-    small = RoundedCornerShape(6.dp),
-    medium = RoundedCornerShape(8.dp),
-    large = RoundedCornerShape(10.dp),
-    extraLarge = RoundedCornerShape(12.dp)
+    extraSmall = RoundedCornerShape(8.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(20.dp),
+    extraLarge = RoundedCornerShape(24.dp)
 )

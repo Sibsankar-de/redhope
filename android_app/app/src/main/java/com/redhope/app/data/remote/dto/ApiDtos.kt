@@ -14,7 +14,12 @@ import com.redhope.app.domain.model.RequestResponder
 import com.redhope.app.domain.model.RequestStatus
 import com.redhope.app.domain.model.RequestUrgency
 import com.redhope.app.domain.model.ResponderType
+import com.redhope.app.domain.model.RewardPointsItem
+import com.redhope.app.domain.model.UserActivityItem
+import com.redhope.app.domain.model.UserActivityStats
+import com.redhope.app.domain.model.UserActivitySummary
 import com.redhope.app.domain.model.UserProfile
+import com.redhope.app.domain.model.UserRewardsSummary
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -59,6 +64,87 @@ data class UpdateProfileRequestDto(
     val city: String? = null,
     val state: String? = null,
     val address: String? = null
+)
+
+@Serializable
+data class UserActivityStatsDto(
+    val donationsCount: Int = 0,
+    val unitsDonated: Int = 0,
+    val requestsCreated: Int = 0,
+    val requestsFulfilled: Int = 0,
+    val donorResponsesCount: Int = 0,
+    val campsRegistered: Int = 0,
+    val campaignsJoined: Int = 0,
+    val volunteerHours: Int = 0,
+    val feedbackCount: Int = 0
+)
+
+@Serializable
+data class RewardPointsItemDto(
+    val label: String,
+    val count: Int = 0,
+    val points: Int = 0
+)
+
+@Serializable
+data class UserRewardsSummaryDto(
+    val totalPoints: Int = 0,
+    val tier: String = "Starter",
+    val nextTier: String? = null,
+    val nextTierPoints: Int? = null,
+    val pointsToNextTier: Int = 0,
+    val breakdown: List<RewardPointsItemDto> = emptyList()
+)
+
+@Serializable
+data class UserActivityItemDto(
+    val id: String,
+    val type: String,
+    val title: String,
+    val subtitle: String = "",
+    val pointsEarned: Int = 0,
+    val occurredAt: String = ""
+)
+
+@Serializable
+data class UserProfileSummaryDto(
+    val stats: UserActivityStatsDto = UserActivityStatsDto(),
+    val rewards: UserRewardsSummaryDto = UserRewardsSummaryDto(),
+    val recentActivities: List<UserActivityItemDto> = emptyList()
+)
+
+fun UserProfileSummaryDto.toDomain(): UserActivitySummary = UserActivitySummary(
+    stats = UserActivityStats(
+        donationsCount = stats.donationsCount,
+        unitsDonated = stats.unitsDonated,
+        requestsCreated = stats.requestsCreated,
+        requestsFulfilled = stats.requestsFulfilled,
+        donorResponsesCount = stats.donorResponsesCount,
+        campsRegistered = stats.campsRegistered,
+        campaignsJoined = stats.campaignsJoined,
+        volunteerHours = stats.volunteerHours,
+        feedbackCount = stats.feedbackCount
+    ),
+    rewards = UserRewardsSummary(
+        totalPoints = rewards.totalPoints,
+        tier = rewards.tier,
+        nextTier = rewards.nextTier,
+        nextTierPoints = rewards.nextTierPoints,
+        pointsToNextTier = rewards.pointsToNextTier,
+        breakdown = rewards.breakdown.map {
+            RewardPointsItem(label = it.label, count = it.count, points = it.points)
+        }
+    ),
+    recentActivities = recentActivities.map {
+        UserActivityItem(
+            id = it.id,
+            type = it.type,
+            title = it.title,
+            subtitle = it.subtitle,
+            pointsEarned = it.pointsEarned,
+            occurredAt = it.occurredAt
+        )
+    }
 )
 
 @Serializable

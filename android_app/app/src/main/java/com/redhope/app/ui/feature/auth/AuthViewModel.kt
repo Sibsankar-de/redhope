@@ -125,6 +125,38 @@ class AuthViewModel(
         _registerState.update { it.copy(password = value, passwordError = null, authError = null) }
     }
 
+    /**
+     * Validates the fields belonging to a single slide of the interactive signup flow.
+     */
+    fun validateRegisterStep(step: Int): Boolean {
+        val current = _registerState.value
+        return when (step) {
+            0 -> {
+                val nameError = Validators.validateMinLength(current.fullName, 2, "Full name")
+                val emailError = Validators.validateEmail(current.email)
+                _registerState.update {
+                    it.copy(fullNameError = nameError, emailError = emailError)
+                }
+                nameError == null && emailError == null
+            }
+            1 -> {
+                val phoneError = Validators.validatePhone(current.phone)
+                val cityError = Validators.validateRequired(current.city, "City")
+                _registerState.update {
+                    it.copy(phoneError = phoneError, cityError = cityError)
+                }
+                phoneError == null && cityError == null
+            }
+            2 -> true
+            3 -> {
+                val passwordError = Validators.validatePassword(current.password, minLength = 8)
+                _registerState.update { it.copy(passwordError = passwordError) }
+                passwordError == null
+            }
+            else -> true
+        }
+    }
+
     fun submitRegister() {
         val current = _registerState.value
         val nameError = Validators.validateMinLength(current.fullName, 2, "Full name")

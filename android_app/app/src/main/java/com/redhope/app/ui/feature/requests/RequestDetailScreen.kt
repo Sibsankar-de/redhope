@@ -70,15 +70,12 @@ fun RequestDetailScreen(
         item {
             RedHopeScreenHeader(
                 title = "${request.bloodGroup.label} • ${request.patientName}",
-                subtitle = "${request.hospitalName.ifBlank { request.address }}, ${request.city}",
+                onBack = onBack,
                 trailingAction = {
-                    Row(horizontalArrangement = Arrangement.spacedBy(RedHopeSpacing.xs)) {
-                        RedHopeTextButton(
-                            text = "Share",
-                            onClick = { shareBloodRequest(context, request) }
-                        )
-                        RedHopeTextButton(text = "Back", onClick = onBack)
-                    }
+                    RedHopeTextButton(
+                        text = "Share",
+                        onClick = { shareBloodRequest(context, request) }
+                    )
                 }
             )
         }

@@ -3,11 +3,14 @@ package com.redhope.app.data.remote
 import com.redhope.app.data.local.LocalJyotiStore
 import com.redhope.app.data.remote.dto.JyotiChatRequestDto
 import com.redhope.app.data.remote.dto.JyotiChatResponseDto
+import com.redhope.app.data.remote.dto.JyotiConversationDetailDto
+import com.redhope.app.data.remote.dto.JyotiConversationListResponseDto
 import com.redhope.app.domain.jyoti.JyotiAssistantEngine
 import com.redhope.app.domain.jyoti.JyotiKnowledgeBase
 import com.redhope.app.domain.jyoti.JyotiNlpParser
 import com.redhope.app.domain.model.ExtractedBloodRequest
 import com.redhope.app.domain.model.JyotiActionChip
+import com.redhope.app.domain.model.JyotiConversationSummary
 import com.redhope.app.domain.model.JyotiIntent
 import com.redhope.app.domain.model.JyotiLanguage
 import com.redhope.app.domain.model.JyotiMessage
@@ -38,7 +41,11 @@ class RemoteJyotiRepository(
     private val _messages = MutableStateFlow(localStore?.loadMessages().orEmpty())
     override val messages: StateFlow<List<JyotiMessage>> = _messages.asStateFlow()
 
-    private var activeConversationId: String? = localStore?.loadConversationId()
+    private val _conversations = MutableStateFlow<List<JyotiConversationSummary>>(emptyList())
+    override val conversations: StateFlow<List<JyotiConversationSummary>> = _conversations.asStateFlow()
+
+    private val _activeConversationId = MutableStateFlow(localStore?.loadConversationId())
+    override val activeConversationId: StateFlow<String?> = _activeConversationId.asStateFlow()
 
     override suspend fun setLanguage(language: JyotiLanguage) {
         _language.value = language
@@ -46,19 +53,7 @@ class RemoteJyotiRepository(
     }
 
     override suspend fun seedWelcomeIfEmpty(userContext: JyotiUserContext) {
-        if (_messages.value.isNotEmpty()) return
-        val lang = _language.value
-        val welcome = JyotiMessage(
-            id = UUID.randomUUID().toString(),
-            isFromUser = false,
-            text = JyotiKnowledgeBase.welcomeMessage(lang, userContext.userName),
-            timestampLabel = "Now",
-            language = lang,
-            intent = JyotiIntent.GENERAL_HELP,
-            isDisclaimerVisible = true
-        )
-        _messages.value = listOf(welcome)
-        localStore?.saveMessages(_messages.value)
+        // Intentionally empty: welcome UI is rendered natively without inserting a chat bubble.
     }
 
     override suspend fun sendMessage(
@@ -96,7 +91,7 @@ class RemoteJyotiRepository(
         val remoteResult = runCatching {
             val payload = apiClient.json.encodeToString(
                 JyotiChatRequestDto(
-                    conversationId = activeConversationId,
+                    conversationId = _activeConversationId.value,
                     message = trimmed,
                     language = currentLang.code,
                     city = userContext.userCity.ifBlank { null }
@@ -105,7 +100,7 @@ class RemoteJyotiRepository(
             val raw = apiClient.post("/api/v1/ai/chat", payload)
             val dto = apiClient.json.decodeFromString<JyotiChatResponseDto>(raw)
             if (!dto.conversationId.isNullOrBlank()) {
-                activeConversationId = dto.conversationId
+                _activeConversationId.value = dto.conversationId
                 localStore?.saveConversationId(dto.conversationId)
             }
 
@@ -140,10 +135,54 @@ class RemoteJyotiRepository(
     }
 
     override suspend fun clearConversation(userContext: JyotiUserContext) {
-        activeConversationId = null
+        _activeConversationId.value = null
         localStore?.clearMessages()
         _messages.value = emptyList()
-        seedWelcomeIfEmpty(userContext)
+    }
+
+    override suspend fun refreshConversations(): Result<Unit> = runCatching {
+        val raw = apiClient.get("/api/v1/ai/conversations?page=1&limit=25")
+        val response = apiClient.json.decodeFromString<JyotiConversationListResponseDto>(raw)
+        _conversations.value = response.items.map { item ->
+            JyotiConversationSummary(
+                id = item.id,
+                title = item.title.ifBlank { "Jyoti Chat" },
+                updatedAtLabel = item.updatedAt.take(10),
+                messageCount = item.count?.messages ?: 0
+            )
+        }
+    }
+
+    override suspend fun selectConversation(conversationId: String): Result<Unit> = runCatching {
+        val raw = apiClient.get("/api/v1/ai/conversations/$conversationId")
+        val detail = apiClient.json.decodeFromString<JyotiConversationDetailDto>(raw)
+        _activeConversationId.value = detail.id
+        localStore?.saveConversationId(detail.id)
+        val loadedMessages = detail.messages.map { msg ->
+            val lang = msg.language?.let { JyotiLanguage.fromCode(it) } ?: _language.value
+            val isUser = msg.role.equals("USER", ignoreCase = true)
+            JyotiMessage(
+                id = msg.id,
+                isFromUser = isUser,
+                text = msg.content,
+                timestampLabel = msg.createdAt.take(10).ifBlank { "Earlier" },
+                language = lang,
+                intent = mapBackendIntent(msg.intent) ?: JyotiIntent.GENERAL_HELP,
+                isDisclaimerVisible = !isUser
+            )
+        }
+        _messages.value = loadedMessages
+        localStore?.saveMessages(loadedMessages)
+    }
+
+    override suspend fun deleteConversation(conversationId: String): Result<Unit> = runCatching {
+        apiClient.delete("/api/v1/ai/conversations/$conversationId")
+        _conversations.update { list -> list.filterNot { it.id == conversationId } }
+        if (_activeConversationId.value == conversationId) {
+            _activeConversationId.value = null
+            localStore?.clearMessages()
+            _messages.value = emptyList()
+        }
     }
 
     override fun parseNaturalLanguageSearch(query: String): NaturalLanguageSearchQuery =

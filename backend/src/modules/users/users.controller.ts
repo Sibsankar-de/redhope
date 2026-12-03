@@ -16,6 +16,11 @@ export class UsersController {
     return this.usersService.getProfile(user.id);
   }
 
+  @Get('me/summary')
+  getProfileSummary(@CurrentUser() user: AuthenticatedUser) {
+    return this.usersService.getProfileSummary(user.id);
+  }
+
   @Patch('me')
   updateProfile(
     @CurrentUser() user: AuthenticatedUser,
