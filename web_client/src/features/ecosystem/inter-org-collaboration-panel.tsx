@@ -12,6 +12,13 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
   BLOOD_GROUP_LABELS,
   BLOOD_GROUPS,
   type BloodGroup,
@@ -108,38 +115,54 @@ export function InterOrgCollaborationPanel({
         <CardContent className="border-b border-border bg-surface">
           <form onSubmit={handleSubmit} className="space-y-3">
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-              <select
+              <Select
                 value={selectedPartnerId}
-                onChange={(e) => setPartnerId(e.target.value)}
-                className="h-9 rounded-sm border border-border bg-surface-elevated px-3 text-sm text-foreground"
+                onValueChange={setPartnerId}
               >
-                {partners.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.organizationName}
-                  </option>
-                ))}
-              </select>
-              <select
+                <SelectTrigger className="w-full">
+                  <SelectValue placeholder="Select partner" />
+                </SelectTrigger>
+                <SelectContent>
+                  {partners.map((p) => (
+                    <SelectItem key={p.id} value={p.id}>
+                      {p.organizationName}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Select
                 value={direction}
-                onChange={(e) =>
-                  setDirection(e.target.value as CollaborationDirection)
+                onValueChange={(value) =>
+                  setDirection(value as CollaborationDirection)
                 }
-                className="h-9 rounded-sm border border-border bg-surface-elevated px-3 text-sm text-foreground"
               >
-                <option value="OUTGOING">Outgoing (Request Units)</option>
-                <option value="INCOMING">Incoming (Offer Units)</option>
-              </select>
-              <select
+                <SelectTrigger className="w-full">
+                  <SelectValue placeholder="Direction" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="OUTGOING">
+                    Outgoing (Request Units)
+                  </SelectItem>
+                  <SelectItem value="INCOMING">
+                    Incoming (Offer Units)
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+              <Select
                 value={bloodGroup}
-                onChange={(e) => setBloodGroup(e.target.value as BloodGroup)}
-                className="h-9 rounded-sm border border-border bg-surface-elevated px-3 text-sm font-mono text-foreground"
+                onValueChange={(value) => setBloodGroup(value as BloodGroup)}
               >
-                {BLOOD_GROUPS.map((g) => (
-                  <option key={g} value={g}>
-                    {BLOOD_GROUP_LABELS[g]}
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger className="w-full font-mono">
+                  <SelectValue placeholder="Blood group" />
+                </SelectTrigger>
+                <SelectContent>
+                  {BLOOD_GROUPS.map((g) => (
+                    <SelectItem key={g} value={g} className="font-mono">
+                      {BLOOD_GROUP_LABELS[g]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
               <Input
                 type="number"
                 min={1}
@@ -147,15 +170,19 @@ export function InterOrgCollaborationPanel({
                 onChange={(e) => setUnits(e.target.value)}
                 placeholder="Units"
               />
-              <select
+              <Select
                 value={urgency}
-                onChange={(e) => setUrgency(e.target.value as RequestUrgency)}
-                className="h-9 rounded-sm border border-border bg-surface-elevated px-3 text-sm text-foreground"
+                onValueChange={(value) => setUrgency(value as RequestUrgency)}
               >
-                <option value="CRITICAL">CRITICAL</option>
-                <option value="HIGH">HIGH</option>
-                <option value="NORMAL">NORMAL</option>
-              </select>
+                <SelectTrigger className="w-full">
+                  <SelectValue placeholder="Urgency" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="CRITICAL">CRITICAL</SelectItem>
+                  <SelectItem value="HIGH">HIGH</SelectItem>
+                  <SelectItem value="NORMAL">NORMAL</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
             <div className="flex flex-wrap items-center gap-3">
               <Input

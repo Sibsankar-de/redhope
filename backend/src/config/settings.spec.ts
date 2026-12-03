@@ -26,11 +26,23 @@ describe('settings', () => {
         'postgresql://user%40name:p%40ss%3Aword%2F1@localhost:5432/redhope?schema=public',
       JWT_SECRET: 'redhope-dev-jwt-secret-change-in-production',
       JWT_EXPIRES_IN_SECONDS: 604800,
-      AI_PROVIDER: 'gemini',
-      AI_API_KEY: '',
-      AI_MODEL: 'gemini-2.5-flash',
+      OPENROUTER_API_KEY: '',
+      OPENROUTER_MODEL: 'openrouter/free',
       AI_TIMEOUT_MS: 15000,
     });
+  });
+
+  it('reads OPENROUTER_API_KEY and OPENROUTER_MODEL overrides', () => {
+    const result = createSettings({
+      POSTGRES_USER: 'redhope',
+      POSTGRES_PASSWORD: 'secret',
+      POSTGRES_DB: 'redhope',
+      OPENROUTER_API_KEY: 'sk-or-v1-test-key',
+      OPENROUTER_MODEL: 'openai/gpt-4o-mini',
+    });
+
+    expect(result.OPENROUTER_API_KEY).toBe('sk-or-v1-test-key');
+    expect(result.OPENROUTER_MODEL).toBe('openai/gpt-4o-mini');
   });
 
   it('throws when required postgres variables are missing', () => {

@@ -107,6 +107,14 @@ export const orgQuerySchema = z.object({
 
 export type OrgQueryDto = z.infer<typeof orgQuerySchema>;
 
+export const orgChatSchema = z.object({
+  message: z.string().trim().min(1).max(4000),
+  conversationId: z.string().trim().min(1).optional(),
+  language: languageSchema.optional(),
+});
+
+export type OrgChatDto = z.infer<typeof orgChatSchema>;
+
 export const listConversationsQuerySchema = paginationQuerySchema;
 export type ListConversationsQuery = z.infer<
   typeof listConversationsQuerySchema

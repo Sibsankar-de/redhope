@@ -1,5 +1,6 @@
 import type {
   AiInsightsResponse,
+  AiChatSession,
   AiMessage,
   AuthSession,
   AuthUser,
@@ -195,11 +196,36 @@ export interface StaffRepository {
   ): Promise<RolePermissionMatrix>;
 }
 
+export interface StreamChatHandlers {
+  onRoom?: (room: { conversationId: string; title: string }) => void;
+  onDelta?: (text: string) => void;
+  onDone?: (meta: {
+    messageId: string;
+    conversationId: string;
+    title: string;
+    disclaimer?: string;
+  }) => void;
+  onError?: (err: {
+    messageId?: string;
+    conversationId?: string;
+    title?: string;
+    message: string;
+  }) => void;
+}
+
 export interface AiAssistantRepository {
   getOperationalInsights(): Promise<AiInsightsResponse>;
   askJyoti(query: string): Promise<AiMessage>;
+  streamOrganizationChat(
+    input: { message: string; conversationId?: string },
+    handlers: StreamChatHandlers,
+  ): Promise<void>;
   getConversationHistory(): Promise<AiMessage[]>;
   clearConversationHistory(): Promise<void>;
+  listChatSessions(): Promise<AiChatSession[]>;
+  getActiveChatSessionId(): Promise<string | null>;
+  selectChatSession(sessionId: string): Promise<AiMessage[]>;
+  startNewChatSession(): Promise<void>;
 }
 
 export interface AnalyticsRepository {

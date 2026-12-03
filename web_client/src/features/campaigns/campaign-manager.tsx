@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { Megaphone } from "lucide-react";
 import { CampaignStatusBadge } from "@/components/status-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -12,7 +13,23 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { Input, Label, Select, Textarea } from "@/components/ui/input";
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
 import { ProgressBar } from "@/components/ui/progress";
 import {
   BLOOD_GROUP_LABELS,
@@ -122,17 +139,20 @@ export function CampaignManager() {
           <div className="text-xs font-mono text-muted-foreground">
             {campaigns.length} CAMPAIGNS
           </div>
-          <Select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className="w-40"
-            aria-label="Filter campaigns by status"
-          >
-            <option value="ALL">All Statuses</option>
-            <option value="PLANNED">Planned</option>
-            <option value="ACTIVE">Active</option>
-            <option value="PAUSED">Paused</option>
-            <option value="COMPLETED">Completed</option>
+          <Select value={statusFilter} onValueChange={setStatusFilter}>
+            <SelectTrigger
+              className="w-40"
+              aria-label="Filter campaigns by status"
+            >
+              <SelectValue placeholder="All Statuses" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="ALL">All Statuses</SelectItem>
+              <SelectItem value="PLANNED">Planned</SelectItem>
+              <SelectItem value="ACTIVE">Active</SelectItem>
+              <SelectItem value="PAUSED">Paused</SelectItem>
+              <SelectItem value="COMPLETED">Completed</SelectItem>
+            </SelectContent>
           </Select>
         </div>
 
@@ -158,19 +178,22 @@ export function CampaignManager() {
 
                   <Select
                     value={cmp.status}
-                    onChange={(e) =>
-                      handleStatusChange(
-                        cmp.id,
-                        e.target.value as CampaignStatus,
-                      )
+                    onValueChange={(value) =>
+                      handleStatusChange(cmp.id, value as CampaignStatus)
                     }
-                    className="h-8 w-32 text-xs shrink-0"
-                    aria-label={`Change status for ${cmp.title}`}
                   >
-                    <option value="PLANNED">Planned</option>
-                    <option value="ACTIVE">Active</option>
-                    <option value="PAUSED">Paused</option>
-                    <option value="COMPLETED">Completed</option>
+                    <SelectTrigger
+                      className="h-8 w-32 text-xs shrink-0"
+                      aria-label={`Change status for ${cmp.title}`}
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="PLANNED">Planned</SelectItem>
+                      <SelectItem value="ACTIVE">Active</SelectItem>
+                      <SelectItem value="PAUSED">Paused</SelectItem>
+                      <SelectItem value="COMPLETED">Completed</SelectItem>
+                    </SelectContent>
                   </Select>
                 </div>
 
@@ -216,8 +239,18 @@ export function CampaignManager() {
 
           {campaigns.length === 0 ? (
             <Card>
-              <CardContent className="py-8 text-center text-xs text-muted-foreground">
-                No campaigns match the current filter.
+              <CardContent className="p-0">
+                <Empty className="py-10">
+                  <EmptyHeader>
+                    <EmptyMedia variant="icon">
+                      <Megaphone className="size-4" />
+                    </EmptyMedia>
+                    <EmptyTitle>No campaigns found</EmptyTitle>
+                    <EmptyDescription>
+                      No campaigns match the current filter.
+                    </EmptyDescription>
+                  </EmptyHeader>
+                </Empty>
               </CardContent>
             </Card>
           ) : null}

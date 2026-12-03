@@ -9,7 +9,7 @@ export interface FaqEntry {
 }
 
 export const MEDICAL_DISCLAIMER_BY_LANG: Record<string, string> = {
-  en: 'Jyoti provides platform and general blood donation guidance only and does not replace medical professionals or authorized blood bank decisions.',
+  en: 'Jyoti is an AI agent, it can make mistakes.',
   hi: 'ज्योति केवल प्लेटफ़ॉर्म और सामान्य रक्तदान मार्गदर्शन प्रदान करती है; यह चिकित्सा विशेषज्ञों या अधिकृत ब्लड बैंक के निर्णयों का स्थान नहीं लेती।',
   bn: 'জ্যোতি শুধুমাত্র প্ল্যাটফর্ম ও সাধারণ রক্তদান সংক্রান্ত সহায়তা দেয়; এটি চিকিৎসক বা অনুমোদিত ব্লাড ব্যাংকের সিদ্ধান্তের বিকল্প নয়।',
   ta: 'ஜோதி பொதுவான இரத்த தான வழிகாட்டுதலை மட்டுமே வழங்குகிறது; இது மருத்துவர்கள் அல்லது அங்கீகரிக்கப்பட்ட இரத்த வங்கிகளின் முடிவுகளுக்கு மாற்றல்ல.',

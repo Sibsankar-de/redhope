@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import {
   AiAudience,
   AiMessageRole,
@@ -19,10 +19,22 @@ import {
   formatBloodGroupLabel,
   type OrgAiIntent,
 } from './domain/nlp-extractor.js';
-import { AiLlmProvider } from './providers/ai-llm.provider.js';
-import type { OrgQueryDto } from './schemas/ai.schemas.js';
+import { AiLlmProvider, type LlmStreamMessage } from './providers/ai-llm.provider.js';
+import type {
+  ListConversationsQuery,
+  OrgChatDto,
+  OrgQueryDto,
+} from './schemas/ai.schemas.js';
 
 const AGING_STOCK_DAYS = 28;
+const CHAT_ERROR_MESSAGE = 'Something went wrong. Try again.';
+
+function isErrorMetadata(metadata: Prisma.JsonValue | null): boolean {
+  if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)) {
+    return false;
+  }
+  return (metadata as Record<string, unknown>)['isError'] === true;
+}
 
 @Injectable()
 export class JyotiOrgService {
@@ -491,5 +503,368 @@ export class JyotiOrgService {
       data,
       disclaimer: getDisclaimer(language),
     };
+  }
+
+  async listConversations(actorId: string, query: ListConversationsQuery) {
+    const { organization } = await this.orgAccess.resolveForUser(
+      actorId,
+      'VIEW_REPORTS',
+    );
+    const skip = (query.page - 1) * query.limit;
+
+    const where = {
+      userId: actorId,
+      organizationId: organization.id,
+      audience: AiAudience.ORGANIZATION,
+    };
+
+    const [items, total] = await Promise.all([
+      this.prisma.aiConversation.findMany({
+        where,
+        orderBy: { updatedAt: 'desc' },
+        skip,
+        take: query.limit,
+        select: {
+          id: true,
+          title: true,
+          language: true,
+          createdAt: true,
+          updatedAt: true,
+          _count: {
+            select: { messages: true },
+          },
+        },
+      }),
+      this.prisma.aiConversation.count({ where }),
+    ]);
+
+    return {
+      items: items.map((item) => ({
+        id: item.id,
+        title: item.title ?? 'Untitled chat',
+        language: item.language,
+        messageCount: item._count.messages,
+        createdAt: item.createdAt,
+        updatedAt: item.updatedAt,
+      })),
+      meta: {
+        page: query.page,
+        limit: query.limit,
+        total,
+        totalPages: Math.max(1, Math.ceil(total / query.limit)),
+      },
+    };
+  }
+
+  async getConversation(actorId: string, conversationId: string) {
+    const { organization } = await this.orgAccess.resolveForUser(
+      actorId,
+      'VIEW_REPORTS',
+    );
+
+    const conversation = await this.prisma.aiConversation.findFirst({
+      where: {
+        id: conversationId,
+        userId: actorId,
+        organizationId: organization.id,
+        audience: AiAudience.ORGANIZATION,
+      },
+      include: {
+        messages: {
+          orderBy: { createdAt: 'asc' },
+          select: {
+            id: true,
+            role: true,
+            content: true,
+            intent: true,
+            language: true,
+            metadata: true,
+            createdAt: true,
+          },
+        },
+      },
+    });
+
+    if (!conversation) {
+      throw new NotFoundException('Conversation not found.');
+    }
+
+    return {
+      id: conversation.id,
+      title: conversation.title ?? 'Untitled chat',
+      language: conversation.language,
+      createdAt: conversation.createdAt,
+      updatedAt: conversation.updatedAt,
+      messages: conversation.messages.map((msg) => ({
+        id: msg.id,
+        role: msg.role,
+        content: msg.content,
+        intent: msg.intent,
+        language: msg.language,
+        isError: isErrorMetadata(msg.metadata),
+        createdAt: msg.createdAt,
+      })),
+    };
+  }
+
+  async deleteConversation(actorId: string, conversationId: string) {
+    const { organization } = await this.orgAccess.resolveForUser(
+      actorId,
+      'VIEW_REPORTS',
+    );
+
+    const existing = await this.prisma.aiConversation.findFirst({
+      where: {
+        id: conversationId,
+        userId: actorId,
+        organizationId: organization.id,
+        audience: AiAudience.ORGANIZATION,
+      },
+      select: { id: true },
+    });
+
+    if (!existing) {
+      throw new NotFoundException('Conversation not found.');
+    }
+
+    await this.prisma.aiConversation.delete({ where: { id: existing.id } });
+    return { deleted: true };
+  }
+
+  async prepareChatRoom(actorId: string, dto: OrgChatDto) {
+    const language = dto.language ?? 'en';
+    const { organization } = await this.orgAccess.resolveForUser(
+      actorId,
+      'VIEW_REPORTS',
+    );
+
+    if (dto.conversationId) {
+      const existing = await this.prisma.aiConversation.findFirst({
+        where: {
+          id: dto.conversationId,
+          userId: actorId,
+          organizationId: organization.id,
+          audience: AiAudience.ORGANIZATION,
+        },
+        include: {
+          messages: {
+            orderBy: { createdAt: 'desc' },
+            take: 12,
+            select: { role: true, content: true },
+          },
+        },
+      });
+
+      if (!existing) {
+        throw new NotFoundException('Conversation not found.');
+      }
+
+      const history: LlmStreamMessage[] = existing.messages
+        .reverse()
+        .map((m) => ({
+          role: m.role === AiMessageRole.USER ? 'user' : 'assistant',
+          content: m.content,
+        }));
+
+      return {
+        conversationId: existing.id,
+        title: existing.title ?? 'Untitled chat',
+        language,
+        organizationName: organization.name,
+        history,
+      };
+    }
+
+    const title = await this.llm.generateTitle(dto.message);
+    const created = await this.prisma.aiConversation.create({
+      data: {
+        userId: actorId,
+        organizationId: organization.id,
+        audience: AiAudience.ORGANIZATION,
+        language,
+        title,
+      },
+    });
+
+    return {
+      conversationId: created.id,
+      title: created.title ?? title,
+      language,
+      organizationName: organization.name,
+      history: [] as LlmStreamMessage[],
+    };
+  }
+
+  async streamChatResponse(
+    actorId: string,
+    room: {
+      conversationId: string;
+      title: string;
+      language: string;
+      organizationName: string;
+      history: LlmStreamMessage[];
+    },
+    userMessage: string,
+    emit: (event: string, data: unknown) => void,
+  ) {
+    await this.prisma.aiMessage.create({
+      data: {
+        conversationId: room.conversationId,
+        role: AiMessageRole.USER,
+        content: userMessage,
+        language: room.language,
+      },
+    });
+
+    const intent: OrgAiIntent = classifyOrgIntent(userMessage);
+    const { factualContext } = await this.buildOperationalMarkdownContext(
+      actorId,
+      intent,
+      room.language,
+    );
+
+    const systemPrompt = [
+      `You are Jyoti, an operational assistant for ${room.organizationName} on RedHope.`,
+      'Always respond in clean, well-structured Markdown (use headings, bullet lists, bold key numbers, and Markdown tables when comparing blood groups or metrics).',
+      'Base all numbers and statuses strictly on the live organization records provided below. Never invent unit counts, expiry dates, or request details.',
+      '',
+      'Live Organization Context:',
+      factualContext,
+    ].join('\n');
+
+    let fullContent = '';
+    let streamError: unknown = null;
+
+    try {
+      for await (const chunk of this.llm.streamText({
+        systemPrompt,
+        messages: [...room.history, { role: 'user', content: userMessage }],
+        language: room.language,
+        maxTokens: 1024,
+      })) {
+        fullContent += chunk;
+        emit('delta', { text: chunk });
+      }
+    } catch (error) {
+      streamError = error;
+    }
+
+    if (streamError !== null || fullContent.trim().length === 0) {
+      const errorDetail =
+        streamError instanceof Error
+          ? streamError.message
+          : 'Empty LLM response';
+
+      const savedError = await this.prisma.aiMessage.create({
+        data: {
+          conversationId: room.conversationId,
+          role: AiMessageRole.ASSISTANT,
+          content: CHAT_ERROR_MESSAGE,
+          intent,
+          language: room.language,
+          metadata: {
+            isError: true,
+            errorDetail,
+          } as Prisma.InputJsonValue,
+        },
+      });
+
+      await this.prisma.aiConversation.update({
+        where: { id: room.conversationId },
+        data: { updatedAt: new Date() },
+      });
+
+      emit('error', {
+        messageId: savedError.id,
+        conversationId: room.conversationId,
+        title: room.title,
+        isError: true,
+        message: CHAT_ERROR_MESSAGE,
+      });
+      return;
+    }
+
+    const savedAssistant = await this.prisma.aiMessage.create({
+      data: {
+        conversationId: room.conversationId,
+        role: AiMessageRole.ASSISTANT,
+        content: fullContent,
+        intent,
+        language: room.language,
+        metadata: { isError: false } as Prisma.InputJsonValue,
+      },
+    });
+
+    await this.prisma.aiConversation.update({
+      where: { id: room.conversationId },
+      data: { updatedAt: new Date() },
+    });
+
+    emit('done', {
+      messageId: savedAssistant.id,
+      conversationId: room.conversationId,
+      title: room.title,
+      intent,
+      isError: false,
+      disclaimer: getDisclaimer(room.language),
+    });
+  }
+
+  private async buildOperationalMarkdownContext(
+    actorId: string,
+    intent: OrgAiIntent,
+    language: string,
+  ): Promise<{ factualContext: string }> {
+    if (
+      intent === 'ORG_INVENTORY_QUERY' ||
+      intent === 'ORG_SHORTAGE_INSIGHTS' ||
+      intent === 'ORG_EXPIRY_INSIGHTS'
+    ) {
+      const insights = await this.getInventoryInsights(actorId, language);
+      const inventoryRows = insights.availabilitySummary.items
+        .map(
+          (i) =>
+            `| ${formatBloodGroupLabel(i.bloodGroup)} | ${i.unitsAvailable} | ${i.status} |`,
+        )
+        .join('\n');
+
+      const shortageLines =
+        insights.shortageInsights.length > 0
+          ? insights.shortageInsights
+              .map(
+                (s) =>
+                  `- **${s.label}**: ${s.unitsAvailable} units (${s.status}, open demand: ${s.localDemandUnits})`,
+              )
+              .join('\n')
+          : '- None';
+
+      const expiryLines =
+        insights.expiryInsights.length > 0
+          ? insights.expiryInsights
+              .map(
+                (e) =>
+                  `- **${e.label}**: ${e.unitsAvailable} units (${e.riskLevel} risk, ${e.daysSinceUpdate}d since update)`,
+              )
+              .join('\n')
+          : '- No aging or low-turnover stock flagged.';
+
+      const factualContext = [
+        `Total units: ${insights.availabilitySummary.totalUnits}`,
+        `Inventory table:\n| Blood Group | Units | Status |\n| --- | --- | --- |\n${inventoryRows}`,
+        `Shortages:\n${shortageLines}`,
+        `Expiry Watch:\n${expiryLines}`,
+      ].join('\n\n');
+
+      return { factualContext };
+    }
+
+    const ops = await this.getOperationalSummary(actorId, language);
+    const factualContext = [
+      `Requests: ${ops.requestSummary.openRequests} open (${ops.requestSummary.criticalOpenRequests} critical), ${ops.requestSummary.fulfilledRequests} fulfilled (${ops.requestSummary.fulfilmentRatePercent}% rate)`,
+      `Donations: ${ops.donationSummary.totalDonations} total (${ops.donationSummary.totalUnitsDonated} units), ${ops.donationSummary.recentDonationsLast30Days} in last 30d, ${ops.donationSummary.unverifiedDonations} unverified`,
+      `Camps: ${ops.campSummary.activeOrUpcomingCamps} active/upcoming of ${ops.campSummary.totalCamps} total, ${ops.campSummary.totalRegistrations} registrations, ${ops.campSummary.convertedDonations} converted`,
+    ].join('\n');
+
+    return { factualContext };
   }
 }

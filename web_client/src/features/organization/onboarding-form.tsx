@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -11,14 +12,21 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { Input, Label, Select } from "@/components/ui/input";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import type {
   OrganizationRegistrationInput,
   OrganizationType,
 } from "@/domain/types";
 import { ApiError } from "@/lib/api/client";
-import { authRepository } from "@/lib/api/repositories";
-import { setAccessToken } from "@/lib/auth/token";
+import { useAuth } from "@/lib/auth/auth-context";
 
 const EMPTY_FORM: OrganizationRegistrationInput = {
   name: "",
@@ -39,10 +47,10 @@ const EMPTY_FORM: OrganizationRegistrationInput = {
 
 export function OnboardingForm() {
   const router = useRouter();
+  const { registerOrganization } = useAuth();
   const [form, setForm] =
     React.useState<OrganizationRegistrationInput>(EMPTY_FORM);
   const [submitting, setSubmitting] = React.useState(false);
-  const [error, setError] = React.useState<string | null>(null);
 
   function updateField<K extends keyof OrganizationRegistrationInput>(
     key: K,
@@ -53,20 +61,18 @@ export function OnboardingForm() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    setError(null);
     setSubmitting(true);
     try {
-      const result = await authRepository.registerOrganization({
+      await registerOrganization({
         ...form,
         phone: form.phone?.trim() || undefined,
         postalCode: form.postalCode?.trim() || undefined,
         licenseNumber: form.licenseNumber?.trim() || undefined,
         operatingHours: form.operatingHours?.trim() || undefined,
       });
-      setAccessToken(result.accessToken);
       router.push("/profile");
     } catch (err) {
-      setError(
+      toast.error(
         err instanceof ApiError
           ? err.message
           : "Unable to register organization. Please try again.",
@@ -88,12 +94,6 @@ export function OnboardingForm() {
         </CardHeader>
 
         <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          {error ? (
-            <div className="sm:col-span-2 rounded-sm border border-status-critical/40 bg-status-critical-bg px-3 py-2 text-xs text-status-critical">
-              {error}
-            </div>
-          ) : null}
-
           <div className="space-y-1.5">
             <Label htmlFor="op-name">Operator Full Name</Label>
             <Input
@@ -153,17 +153,21 @@ export function OnboardingForm() {
           <div className="space-y-1.5">
             <Label htmlFor="org-type">Organization Type</Label>
             <Select
-              id="org-type"
               value={form.type}
-              onChange={(e) =>
-                updateField("type", e.target.value as OrganizationType)
+              onValueChange={(value) =>
+                updateField("type", value as OrganizationType)
               }
             >
-              <option value="BLOOD_BANK">Blood Bank</option>
-              <option value="HOSPITAL">Hospital</option>
-              <option value="NGO">NGO</option>
-              <option value="CLINIC">Clinic</option>
-              <option value="OTHER">Other</option>
+              <SelectTrigger id="org-type" className="w-full">
+                <SelectValue placeholder="Select organization type" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="BLOOD_BANK">Blood Bank</SelectItem>
+                <SelectItem value="HOSPITAL">Hospital</SelectItem>
+                <SelectItem value="NGO">NGO</SelectItem>
+                <SelectItem value="CLINIC">Clinic</SelectItem>
+                <SelectItem value="OTHER">Other</SelectItem>
+              </SelectContent>
             </Select>
           </div>
 

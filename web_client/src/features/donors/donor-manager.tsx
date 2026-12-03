@@ -1,6 +1,8 @@
 "use client";
 
 import * as React from "react";
+import { Users } from "lucide-react";
+import { toast } from "sonner";
 import { AuthNotice } from "@/components/auth-notice";
 import { DonorAvailabilityBadge } from "@/components/status-badge";
 import { Badge } from "@/components/ui/badge";
@@ -13,7 +15,22 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { Input, Label, Select } from "@/components/ui/input";
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   Table,
   TableBody,
@@ -30,8 +47,20 @@ import {
   type CreateDonorInput,
   type Donor,
 } from "@/domain/types";
-import { ApiError } from "@/lib/api/client";
-import { donorRepository } from "@/lib/api/repositories";
+import {
+  getQueryErrorMessage,
+  isUnauthorizedError,
+} from "@/store/api/base-query";
+import {
+  setDonorActivityFilter,
+  setDonorGroupFilter,
+  setDonorQuery,
+  useCreateDonorMutation,
+  useListDonorsQuery,
+  useUpdateDonorAvailabilityMutation,
+  type DonorActivityFilter,
+} from "@/store/features/donors/donors-slice";
+import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { DonationLedger } from "./donation-ledger";
 
 const EMPTY_DONOR: CreateDonorInput = {
@@ -45,68 +74,29 @@ const EMPTY_DONOR: CreateDonorInput = {
 };
 
 type DonorTab = "directory" | "donations";
-type ActivityFilter = "ALL" | "ELIGIBLE" | "COOLDOWN" | "AVAILABLE";
 
 export function DonorManager() {
+  const dispatch = useAppDispatch();
+  const { query, groupFilter, activityFilter } = useAppSelector(
+    (state) => state.donors,
+  );
   const [activeTab, setActiveTab] = React.useState<DonorTab>("directory");
-  const [donors, setDonors] = React.useState<Donor[]>([]);
-  const [groupFilter, setGroupFilter] = React.useState<string>("ALL");
-  const [activityFilter, setActivityFilter] =
-    React.useState<ActivityFilter>("ALL");
-  const [query, setQuery] = React.useState<string>("");
   const [form, setForm] = React.useState<CreateDonorInput>(EMPTY_DONOR);
-  const [saving, setSaving] = React.useState(false);
-  const [error, setError] = React.useState<{
-    text: string;
-    unauthorized: boolean;
-  } | null>(null);
 
-  const loadDonors = React.useCallback(async () => {
-    const res = await donorRepository.listDonors({
-      bloodGroup:
-        groupFilter === "ALL" ? undefined : (groupFilter as BloodGroup),
-      q: query.trim() || undefined,
-    });
-    setDonors(res.items);
-  }, [groupFilter, query]);
+  const { data: donorsData, error: loadError } = useListDonorsQuery({
+    bloodGroup: groupFilter === "ALL" ? undefined : groupFilter,
+    q: query.trim() || undefined,
+  });
+  const [createDonor, { isLoading: saving }] = useCreateDonorMutation();
+  const [updateAvailability] = useUpdateDonorAvailabilityMutation();
 
-  React.useEffect(() => {
-    let active = true;
-    donorRepository
-      .listDonors({
-        bloodGroup:
-          groupFilter === "ALL" ? undefined : (groupFilter as BloodGroup),
-        q: query.trim() || undefined,
-      })
-      .then((res) => {
-        if (active) {
-          setDonors(res.items);
-          setError(null);
-        }
-      })
-      .catch((err) => {
-        if (!active) return;
-        const unauthorized =
-          err instanceof ApiError && (err.status === 401 || err.status === 403);
-        setError({
-          text:
-            err instanceof ApiError ? err.message : "Failed to load donors.",
-          unauthorized,
-        });
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [groupFilter, query]);
+  const donors = React.useMemo(() => donorsData?.items ?? [], [donorsData]);
 
   async function handleCreateDonor(e: React.FormEvent) {
     e.preventDefault();
     if (!form.fullName.trim()) return;
-    setSaving(true);
-    setError(null);
     try {
-      await donorRepository.createDonor({
+      await createDonor({
         fullName: form.fullName.trim(),
         bloodGroup: form.bloodGroup,
         phone: form.phone?.trim() || undefined,
@@ -114,35 +104,24 @@ export function DonorManager() {
         city: form.city?.trim() || undefined,
         lastDonationDate: form.lastDonationDate?.trim() || undefined,
         isAvailable: form.isAvailable,
-      });
+      }).unwrap();
       setForm(EMPTY_DONOR);
-      await loadDonors();
+      toast.success("Donor registered.");
     } catch (err) {
-      setError({
-        text:
-          err instanceof ApiError ? err.message : "Failed to register donor.",
-        unauthorized: false,
-      });
-    } finally {
-      setSaving(false);
+      toast.error(getQueryErrorMessage(err, "Failed to register donor."));
     }
   }
 
   async function handleToggleAvailability(donor: Donor) {
     try {
-      await donorRepository.updateDonorAvailability(
-        donor.id,
-        !donor.isAvailable,
-      );
-      await loadDonors();
+      await updateAvailability({
+        id: donor.id,
+        isAvailable: !donor.isAvailable,
+      }).unwrap();
     } catch (err) {
-      setError({
-        text:
-          err instanceof ApiError
-            ? err.message
-            : "Failed to update donor availability.",
-        unauthorized: false,
-      });
+      toast.error(
+        getQueryErrorMessage(err, "Failed to update donor availability."),
+      );
     }
   }
 
@@ -158,8 +137,13 @@ export function DonorManager() {
     });
   }, [donors, activityFilter]);
 
-  if (error?.unauthorized) {
-    return <AuthNotice message={error.text} isUnauthorized />;
+  if (isUnauthorizedError(loadError)) {
+    return (
+      <AuthNotice
+        message={getQueryErrorMessage(loadError, "Failed to load donors.")}
+        isUnauthorized
+      />
+    );
   }
 
   return (
@@ -197,42 +181,56 @@ export function DonorManager() {
                 <Input
                   placeholder="Search name, phone, city..."
                   value={query}
-                  onChange={(e) => setQuery(e.target.value)}
+                  onChange={(e) => dispatch(setDonorQuery(e.target.value))}
                   className="w-44"
                 />
                 <Select
                   value={groupFilter}
-                  onChange={(e) => setGroupFilter(e.target.value)}
-                  className="w-28"
-                  aria-label="Filter by blood group"
+                  onValueChange={(value) => dispatch(setDonorGroupFilter(value))}
                 >
-                  <option value="ALL">All Groups</option>
-                  {BLOOD_GROUPS.map((g) => (
-                    <option key={g} value={g}>
-                      {BLOOD_GROUP_LABELS[g]}
-                    </option>
-                  ))}
+                  <SelectTrigger
+                    className="w-32"
+                    aria-label="Filter by blood group"
+                  >
+                    <SelectValue placeholder="All Groups" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="ALL">All Groups</SelectItem>
+                    {BLOOD_GROUPS.map((g) => (
+                      <SelectItem key={g} value={g} className="font-mono">
+                        {BLOOD_GROUP_LABELS[g]}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
                 </Select>
                 <Select
                   value={activityFilter}
-                  onChange={(e) =>
-                    setActivityFilter(e.target.value as ActivityFilter)
+                  onValueChange={(value) =>
+                    dispatch(
+                      setDonorActivityFilter(value as DonorActivityFilter),
+                    )
                   }
-                  className="w-36"
-                  aria-label="Filter by activity"
                 >
-                  <option value="ALL">All Activity</option>
-                  <option value="ELIGIBLE">Eligible Now</option>
-                  <option value="AVAILABLE">Available Only</option>
-                  <option value="COOLDOWN">In Cooldown</option>
+                  <SelectTrigger
+                    className="w-40"
+                    aria-label="Filter by activity"
+                  >
+                    <SelectValue placeholder="All Activity" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="ALL">All Activity</SelectItem>
+                    <SelectItem value="ELIGIBLE">Eligible Now</SelectItem>
+                    <SelectItem value="AVAILABLE">Available Only</SelectItem>
+                    <SelectItem value="COOLDOWN">In Cooldown</SelectItem>
+                  </SelectContent>
                 </Select>
               </div>
             </CardHeader>
 
             <CardContent className="p-0">
-              {error ? (
+              {loadError ? (
                 <div className="m-4 rounded-sm border border-status-critical/40 bg-status-critical-bg px-3 py-2 text-xs text-status-critical">
-                  {error.text}
+                  {getQueryErrorMessage(loadError, "Failed to load donors.")}
                 </div>
               ) : null}
 
@@ -302,11 +300,18 @@ export function DonorManager() {
                   })}
                   {filteredDonors.length === 0 ? (
                     <TableRow>
-                      <TableCell
-                        colSpan={7}
-                        className="text-center text-muted-foreground py-8"
-                      >
-                        No donors match the current filter.
+                      <TableCell colSpan={7} className="p-0">
+                        <Empty className="py-10">
+                          <EmptyHeader>
+                            <EmptyMedia variant="icon">
+                              <Users className="size-4" />
+                            </EmptyMedia>
+                            <EmptyTitle>No donors found</EmptyTitle>
+                            <EmptyDescription>
+                              No donors match the current filter. Adjust filters or register a new donor.
+                            </EmptyDescription>
+                          </EmptyHeader>
+                        </Empty>
                       </TableCell>
                     </TableRow>
                   ) : null}
@@ -337,17 +342,21 @@ export function DonorManager() {
             <div className="space-y-1.5">
               <Label htmlFor="dnr-group">Blood Group</Label>
               <Select
-                id="dnr-group"
                 value={form.bloodGroup}
-                onChange={(e) =>
-                  setForm({ ...form, bloodGroup: e.target.value as BloodGroup })
+                onValueChange={(value) =>
+                  setForm({ ...form, bloodGroup: value as BloodGroup })
                 }
               >
-                {BLOOD_GROUPS.map((g) => (
-                  <option key={g} value={g}>
-                    {BLOOD_GROUP_LABELS[g]}
-                  </option>
-                ))}
+                <SelectTrigger id="dnr-group" className="w-full font-mono">
+                  <SelectValue placeholder="Select blood group" />
+                </SelectTrigger>
+                <SelectContent>
+                  {BLOOD_GROUPS.map((g) => (
+                    <SelectItem key={g} value={g} className="font-mono">
+                      {BLOOD_GROUP_LABELS[g]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
               </Select>
             </div>
 

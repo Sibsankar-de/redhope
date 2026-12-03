@@ -1,6 +1,8 @@
 "use client";
 
 import * as React from "react";
+import { ClipboardList } from "lucide-react";
+import { toast } from "sonner";
 import { AuthNotice } from "@/components/auth-notice";
 import { RequestStatusBadge, UrgencyBadge } from "@/components/status-badge";
 import { Badge } from "@/components/ui/badge";
@@ -13,21 +15,48 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { Input, Label, Select, Textarea } from "@/components/ui/input";
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
 import { ProgressBar } from "@/components/ui/progress";
 import {
   BLOOD_GROUP_LABELS,
   BLOOD_GROUPS,
   type BloodRequest,
-  type BloodRequestStatus,
   type RequestUrgency,
   type ResponseStatus,
 } from "@/domain/types";
-import { ApiError } from "@/lib/api/client";
-import { bloodRequestRepository } from "@/lib/api/repositories";
+import {
+  getQueryErrorMessage,
+  isUnauthorizedError,
+} from "@/store/api/base-query";
+import {
+  setActiveRequestId,
+  setGroupFilter,
+  setSearchQuery,
+  setSortMode,
+  setStatusFilter,
+  setUrgencyFilter,
+  useListRequestsQuery,
+  useRespondToRequestMutation,
+  type RequestSortMode,
+} from "@/store/features/requests/requests-slice";
+import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { RequestCoordinationPanel } from "./request-coordination-panel";
-
-type SortMode = "priority" | "newest" | "units_remaining";
 
 const URGENCY_WEIGHT: Record<RequestUrgency, number> = {
   CRITICAL: 3,
@@ -42,65 +71,29 @@ function getOfferedUnits(req: BloodRequest): number {
 }
 
 export function RequestManager() {
-  const [requests, setRequests] = React.useState<BloodRequest[]>([]);
-  const [statusFilter, setStatusFilter] = React.useState<string>("all");
-  const [urgencyFilter, setUrgencyFilter] = React.useState<string>("ALL");
-  const [groupFilter, setGroupFilter] = React.useState<string>("ALL");
-  const [searchQuery, setSearchQuery] = React.useState<string>("");
-  const [sortMode, setSortMode] = React.useState<SortMode>("priority");
-  const [activeRequestId, setActiveRequestId] = React.useState<string | null>(
-    null,
+  const dispatch = useAppDispatch();
+  const {
+    statusFilter,
+    urgencyFilter,
+    groupFilter,
+    searchQuery,
+    sortMode,
+    activeRequestId,
+  } = useAppSelector((state) => state.requests);
+
+  const { data: requestsData, error: loadError } = useListRequestsQuery({
+    status: statusFilter === "all" ? undefined : statusFilter,
+  });
+  const [respondToRequest, { isLoading: submitting }] =
+    useRespondToRequestMutation();
+
+  const requests = React.useMemo(
+    () => requestsData?.items ?? [],
+    [requestsData],
   );
   const [decision, setDecision] = React.useState<ResponseStatus>("ACCEPTED");
   const [unitsOffered, setUnitsOffered] = React.useState<string>("1");
   const [message, setMessage] = React.useState<string>("");
-  const [submitting, setSubmitting] = React.useState(false);
-  const [error, setError] = React.useState<{
-    text: string;
-    unauthorized: boolean;
-  } | null>(null);
-
-  const loadRequests = React.useCallback(async () => {
-    const res = await bloodRequestRepository.listRequests({
-      status:
-        statusFilter === "all"
-          ? undefined
-          : (statusFilter as BloodRequestStatus),
-    });
-    setRequests(res.items);
-  }, [statusFilter]);
-
-  React.useEffect(() => {
-    let active = true;
-    bloodRequestRepository
-      .listRequests({
-        status:
-          statusFilter === "all"
-            ? undefined
-            : (statusFilter as BloodRequestStatus),
-      })
-      .then((res) => {
-        if (!active) return;
-        setRequests(res.items);
-        setError(null);
-      })
-      .catch((err) => {
-        if (!active) return;
-        const unauthorized =
-          err instanceof ApiError && (err.status === 401 || err.status === 403);
-        setError({
-          text:
-            err instanceof ApiError
-              ? err.message
-              : "Failed to load blood requests.",
-          unauthorized,
-        });
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [statusFilter]);
 
   const filteredRequests = React.useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -143,7 +136,7 @@ export function RequestManager() {
     null;
 
   function openResponseForm(req: BloodRequest) {
-    setActiveRequestId(req.id);
+    dispatch(setActiveRequestId(req.id));
     setDecision("ACCEPTED");
     setUnitsOffered(String(req.unitsRequired));
     setMessage("");
@@ -152,38 +145,39 @@ export function RequestManager() {
   async function handleSubmitResponse(e: React.FormEvent) {
     e.preventDefault();
     if (!selectedRequest) return;
-    setSubmitting(true);
-    setError(null);
     try {
-      await bloodRequestRepository.respondToRequest(
-        selectedRequest.id,
-        decision,
-        decision === "REJECTED" ? 0 : Math.max(0, Number(unitsOffered) || 0),
+      await respondToRequest({
+        requestId: selectedRequest.id,
+        status: decision,
+        unitsOffered:
+          decision === "REJECTED" ? 0 : Math.max(0, Number(unitsOffered) || 0),
         message,
-      );
-      setActiveRequestId(null);
-      await loadRequests();
+      }).unwrap();
+      dispatch(setActiveRequestId(null));
+      toast.success("Response submitted.");
     } catch (err) {
-      setError({
-        text:
-          err instanceof ApiError ? err.message : "Failed to submit response.",
-        unauthorized: false,
-      });
-    } finally {
-      setSubmitting(false);
+      toast.error(getQueryErrorMessage(err, "Failed to submit response."));
     }
   }
 
-  if (error?.unauthorized) {
-    return <AuthNotice message={error.text} isUnauthorized />;
+  if (isUnauthorizedError(loadError)) {
+    return (
+      <AuthNotice
+        message={getQueryErrorMessage(
+          loadError,
+          "Failed to load blood requests.",
+        )}
+        isUnauthorized
+      />
+    );
   }
 
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
       <div className="lg:col-span-2 space-y-4">
-        {error ? (
+        {loadError ? (
           <div className="rounded-sm border border-status-critical/40 bg-status-critical-bg px-3 py-2 text-xs text-status-critical">
-            {error.text}
+            {getQueryErrorMessage(loadError, "Failed to load blood requests.")}
           </div>
         ) : null}
 
@@ -201,51 +195,87 @@ export function RequestManager() {
             <Input
               placeholder="Search patient, hospital, city..."
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={(e) => dispatch(setSearchQuery(e.target.value))}
               aria-label="Search blood requests"
             />
             <Select
               value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              aria-label="Filter requests by status"
+              onValueChange={(value) => dispatch(setStatusFilter(value))}
             >
-              <option value="all">All Statuses</option>
-              <option value="OPEN">Open</option>
-              <option value="ACCEPTED">Accepted</option>
-              <option value="PARTIALLY_FULFILLED">Partially Fulfilled</option>
-              <option value="FULFILLED">Fulfilled</option>
-              <option value="CANCELLED">Cancelled</option>
+              <SelectTrigger
+                className="w-full"
+                aria-label="Filter requests by status"
+              >
+                <SelectValue placeholder="All Statuses" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Statuses</SelectItem>
+                <SelectItem value="OPEN">Open</SelectItem>
+                <SelectItem value="ACCEPTED">Accepted</SelectItem>
+                <SelectItem value="PARTIALLY_FULFILLED">
+                  Partially Fulfilled
+                </SelectItem>
+                <SelectItem value="FULFILLED">Fulfilled</SelectItem>
+                <SelectItem value="CANCELLED">Cancelled</SelectItem>
+              </SelectContent>
             </Select>
             <Select
               value={urgencyFilter}
-              onChange={(e) => setUrgencyFilter(e.target.value)}
-              aria-label="Filter requests by urgency"
+              onValueChange={(value) => dispatch(setUrgencyFilter(value))}
             >
-              <option value="ALL">All Urgencies</option>
-              <option value="CRITICAL">Critical</option>
-              <option value="HIGH">High</option>
-              <option value="NORMAL">Normal</option>
+              <SelectTrigger
+                className="w-full"
+                aria-label="Filter requests by urgency"
+              >
+                <SelectValue placeholder="All Urgencies" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="ALL">All Urgencies</SelectItem>
+                <SelectItem value="CRITICAL">Critical</SelectItem>
+                <SelectItem value="HIGH">High</SelectItem>
+                <SelectItem value="NORMAL">Normal</SelectItem>
+              </SelectContent>
             </Select>
             <Select
               value={groupFilter}
-              onChange={(e) => setGroupFilter(e.target.value)}
-              aria-label="Filter requests by blood group"
+              onValueChange={(value) => dispatch(setGroupFilter(value))}
             >
-              <option value="ALL">All Blood Groups</option>
-              {BLOOD_GROUPS.map((g) => (
-                <option key={g} value={g}>
-                  {BLOOD_GROUP_LABELS[g]}
-                </option>
-              ))}
+              <SelectTrigger
+                className="w-full"
+                aria-label="Filter requests by blood group"
+              >
+                <SelectValue placeholder="All Blood Groups" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="ALL">All Blood Groups</SelectItem>
+                {BLOOD_GROUPS.map((g) => (
+                  <SelectItem key={g} value={g} className="font-mono">
+                    {BLOOD_GROUP_LABELS[g]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
             </Select>
             <Select
               value={sortMode}
-              onChange={(e) => setSortMode(e.target.value as SortMode)}
-              aria-label="Prioritize requests"
+              onValueChange={(value) =>
+                dispatch(setSortMode(value as RequestSortMode))
+              }
             >
-              <option value="priority">Priority (Urgency + Age)</option>
-              <option value="units_remaining">Most Units Needed</option>
-              <option value="newest">Newest First</option>
+              <SelectTrigger
+                className="w-full"
+                aria-label="Prioritize requests"
+              >
+                <SelectValue placeholder="Sort order" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="priority">
+                  Priority (Urgency + Age)
+                </SelectItem>
+                <SelectItem value="units_remaining">
+                  Most Units Needed
+                </SelectItem>
+                <SelectItem value="newest">Newest First</SelectItem>
+              </SelectContent>
             </Select>
           </div>
         </div>
@@ -358,8 +388,18 @@ export function RequestManager() {
 
           {filteredRequests.length === 0 ? (
             <Card>
-              <CardContent className="py-8 text-center text-xs text-muted-foreground">
-                No blood requests found for this filter.
+              <CardContent className="p-0">
+                <Empty className="py-10">
+                  <EmptyHeader>
+                    <EmptyMedia variant="icon">
+                      <ClipboardList className="size-4" />
+                    </EmptyMedia>
+                    <EmptyTitle>No blood requests found</EmptyTitle>
+                    <EmptyDescription>
+                      No blood requests match the current filter criteria.
+                    </EmptyDescription>
+                  </EmptyHeader>
+                </Empty>
               </CardContent>
             </Card>
           ) : null}
@@ -385,18 +425,22 @@ export function RequestManager() {
                 <div className="space-y-1.5">
                   <Label htmlFor="resp-decision">Decision</Label>
                   <Select
-                    id="resp-decision"
                     value={decision}
-                    onChange={(e) =>
-                      setDecision(e.target.value as ResponseStatus)
+                    onValueChange={(value) =>
+                      setDecision(value as ResponseStatus)
                     }
                   >
-                    <option value="ACCEPTED">Accept Request</option>
-                    <option value="PARTIALLY_FULFILLED">
-                      Partially Fulfill
-                    </option>
-                    <option value="FULFILLED">Mark Fulfilled</option>
-                    <option value="REJECTED">Decline</option>
+                    <SelectTrigger id="resp-decision" className="w-full">
+                      <SelectValue placeholder="Select decision" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="ACCEPTED">Accept Request</SelectItem>
+                      <SelectItem value="PARTIALLY_FULFILLED">
+                        Partially Fulfill
+                      </SelectItem>
+                      <SelectItem value="FULFILLED">Mark Fulfilled</SelectItem>
+                      <SelectItem value="REJECTED">Decline</SelectItem>
+                    </SelectContent>
                   </Select>
                 </div>
 

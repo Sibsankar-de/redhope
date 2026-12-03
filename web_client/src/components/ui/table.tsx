@@ -21,7 +21,7 @@ export function TableHeader({
 }: React.HTMLAttributes<HTMLTableSectionElement>) {
   return (
     <thead
-      className={cn("border-b border-border bg-surface", className)}
+      className={cn("border-b border-border bg-muted/60", className)}
       {...props}
     />
   );
@@ -55,7 +55,7 @@ export function TableHead({
   return (
     <th
       className={cn(
-        "px-4 py-2.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground",
+        "px-4 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground",
         className,
       )}
       {...props}

@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { ClipboardList } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -11,7 +12,23 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { Input, Label, Select, Textarea } from "@/components/ui/input";
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
 import {
   Table,
   TableBody,
@@ -146,18 +163,21 @@ export function DonationLedger({ donors }: { donors: Donor[] }) {
               onChange={(e) => setQuery(e.target.value)}
               className="w-48"
             />
-            <Select
-              value={groupFilter}
-              onChange={(e) => setGroupFilter(e.target.value)}
-              className="w-28"
-              aria-label="Filter donations by blood group"
-            >
-              <option value="ALL">All Groups</option>
-              {BLOOD_GROUPS.map((g) => (
-                <option key={g} value={g}>
-                  {BLOOD_GROUP_LABELS[g]}
-                </option>
-              ))}
+            <Select value={groupFilter} onValueChange={setGroupFilter}>
+              <SelectTrigger
+                className="w-32"
+                aria-label="Filter donations by blood group"
+              >
+                <SelectValue placeholder="All Groups" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="ALL">All Groups</SelectItem>
+                {BLOOD_GROUPS.map((g) => (
+                  <SelectItem key={g} value={g} className="font-mono">
+                    {BLOOD_GROUP_LABELS[g]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
             </Select>
           </div>
         </CardHeader>
@@ -206,11 +226,18 @@ export function DonationLedger({ donors }: { donors: Donor[] }) {
               ))}
               {records.length === 0 ? (
                 <TableRow>
-                  <TableCell
-                    colSpan={6}
-                    className="py-8 text-center text-muted-foreground"
-                  >
-                    No donation records match the current filter.
+                  <TableCell colSpan={6} className="p-0">
+                    <Empty className="py-10">
+                      <EmptyHeader>
+                        <EmptyMedia variant="icon">
+                          <ClipboardList className="size-4" />
+                        </EmptyMedia>
+                        <EmptyTitle>No donation records found</EmptyTitle>
+                        <EmptyDescription>
+                          No donation records match the current filter.
+                        </EmptyDescription>
+                      </EmptyHeader>
+                    </Empty>
                   </TableCell>
                 </TableRow>
               ) : null}
@@ -234,16 +261,24 @@ export function DonationLedger({ donors }: { donors: Donor[] }) {
                   Select Registered Donor (Optional)
                 </Label>
                 <Select
-                  id="rec-donor-select"
-                  value={selectedDonorId}
-                  onChange={(e) => handleSelectDonor(e.target.value)}
+                  value={selectedDonorId || "WALK_IN"}
+                  onValueChange={(value) =>
+                    handleSelectDonor(value === "WALK_IN" ? "" : value)
+                  }
                 >
-                  <option value="">Walk-in / Custom Donor</option>
-                  {donors.map((d) => (
-                    <option key={d.id} value={d.id}>
-                      {d.fullName} ({BLOOD_GROUP_LABELS[d.bloodGroup]})
-                    </option>
-                  ))}
+                  <SelectTrigger id="rec-donor-select" className="w-full">
+                    <SelectValue placeholder="Walk-in / Custom Donor" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="WALK_IN">
+                      Walk-in / Custom Donor
+                    </SelectItem>
+                    {donors.map((d) => (
+                      <SelectItem key={d.id} value={d.id}>
+                        {d.fullName} ({BLOOD_GROUP_LABELS[d.bloodGroup]})
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
                 </Select>
               </div>
             ) : null}
@@ -262,32 +297,40 @@ export function DonationLedger({ donors }: { donors: Donor[] }) {
               <div className="space-y-1.5">
                 <Label htmlFor="rec-group">Blood Group</Label>
                 <Select
-                  id="rec-group"
                   value={bloodGroup}
-                  onChange={(e) => setBloodGroup(e.target.value as BloodGroup)}
+                  onValueChange={(value) => setBloodGroup(value as BloodGroup)}
                 >
-                  {BLOOD_GROUPS.map((g) => (
-                    <option key={g} value={g}>
-                      {BLOOD_GROUP_LABELS[g]}
-                    </option>
-                  ))}
+                  <SelectTrigger id="rec-group" className="w-full font-mono">
+                    <SelectValue placeholder="Select blood group" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {BLOOD_GROUPS.map((g) => (
+                      <SelectItem key={g} value={g} className="font-mono">
+                        {BLOOD_GROUP_LABELS[g]}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
                 </Select>
               </div>
 
               <div className="space-y-1.5">
                 <Label htmlFor="rec-type">Component</Label>
                 <Select
-                  id="rec-type"
                   value={donationType}
-                  onChange={(e) =>
-                    setDonationType(e.target.value as DonationType)
+                  onValueChange={(value) =>
+                    setDonationType(value as DonationType)
                   }
                 >
-                  {Object.entries(DONATION_TYPE_LABELS).map(([k, label]) => (
-                    <option key={k} value={k}>
-                      {label}
-                    </option>
-                  ))}
+                  <SelectTrigger id="rec-type" className="w-full">
+                    <SelectValue placeholder="Select component" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {Object.entries(DONATION_TYPE_LABELS).map(([k, label]) => (
+                      <SelectItem key={k} value={k}>
+                        {label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
                 </Select>
               </div>
             </div>

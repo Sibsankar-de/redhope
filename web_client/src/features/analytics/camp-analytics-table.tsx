@@ -1,3 +1,4 @@
+import { CalendarHeart } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import {
   Card,
@@ -6,6 +7,13 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty";
 import {
   Table,
   TableBody,
@@ -45,9 +53,17 @@ export function CampAnalyticsTable({ camps }: { camps: CampAnalyticsItem[] }) {
       </CardHeader>
       <CardContent className="p-0">
         {camps.length === 0 ? (
-          <div className="p-5 text-xs text-muted-foreground">
-            No donation camps recorded yet.
-          </div>
+          <Empty className="py-10">
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <CalendarHeart className="size-4" />
+              </EmptyMedia>
+              <EmptyTitle>No donation camps yet</EmptyTitle>
+              <EmptyDescription>
+                Camp utilization and donor conversion analytics will appear once camps are recorded.
+              </EmptyDescription>
+            </EmptyHeader>
+          </Empty>
         ) : (
           <Table>
             <TableHeader>

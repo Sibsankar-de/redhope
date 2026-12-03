@@ -10,7 +10,16 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   Table,
   TableBody,
@@ -131,26 +140,34 @@ export function PartnerNetworkPanel({
                 onChange={(e) => setOrganizationName(e.target.value)}
                 required
               />
-              <select
+              <Select
                 value={type}
-                onChange={(e) => setType(e.target.value as OrganizationType)}
-                className="h-9 rounded-sm border border-border bg-surface-elevated px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                onValueChange={(value) => setType(value as OrganizationType)}
               >
-                <option value="BLOOD_BANK">Blood Bank</option>
-                <option value="HOSPITAL">Hospital</option>
-                <option value="NGO">NGO</option>
-                <option value="CLINIC">Clinic</option>
-                <option value="OTHER">Community Org</option>
-              </select>
-              <select
+                <SelectTrigger className="w-full">
+                  <SelectValue placeholder="Organization type" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="BLOOD_BANK">Blood Bank</SelectItem>
+                  <SelectItem value="HOSPITAL">Hospital</SelectItem>
+                  <SelectItem value="NGO">NGO</SelectItem>
+                  <SelectItem value="CLINIC">Clinic</SelectItem>
+                  <SelectItem value="OTHER">Community Org</SelectItem>
+                </SelectContent>
+              </Select>
+              <Select
                 value={tier}
-                onChange={(e) => setTier(e.target.value as PartnerTier)}
-                className="h-9 rounded-sm border border-border bg-surface-elevated px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                onValueChange={(value) => setTier(value as PartnerTier)}
               >
-                <option value="STRATEGIC">Strategic Partner</option>
-                <option value="REGIONAL">Regional Partner</option>
-                <option value="COMMUNITY">Community Partner</option>
-              </select>
+                <SelectTrigger className="w-full">
+                  <SelectValue placeholder="Partner tier" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="STRATEGIC">Strategic Partner</SelectItem>
+                  <SelectItem value="REGIONAL">Regional Partner</SelectItem>
+                  <SelectItem value="COMMUNITY">Community Partner</SelectItem>
+                </SelectContent>
+              </Select>
               <Input
                 placeholder="City"
                 value={city}
@@ -174,15 +191,21 @@ export function PartnerNetworkPanel({
                 value={contactPhone}
                 onChange={(e) => setContactPhone(e.target.value)}
               />
-              <label className="flex items-center gap-2 text-xs text-foreground">
-                <input
-                  type="checkbox"
+              <div className="flex items-center gap-2">
+                <Checkbox
+                  id="partner-rural-outreach"
                   checked={isRuralOutreach}
-                  onChange={(e) => setIsRuralOutreach(e.target.checked)}
-                  className="h-4 w-4 accent-primary"
+                  onCheckedChange={(checked) =>
+                    setIsRuralOutreach(checked === true)
+                  }
                 />
-                Rural / Underserved Outreach Partner
-              </label>
+                <Label
+                  htmlFor="partner-rural-outreach"
+                  className="cursor-pointer text-xs font-normal text-foreground"
+                >
+                  Rural / Underserved Outreach Partner
+                </Label>
+              </div>
             </div>
 
             <div className="space-y-1.5">
@@ -193,18 +216,17 @@ export function PartnerNetworkPanel({
                 {BLOOD_GROUPS.map((group) => {
                   const active = selectedGroups.includes(group);
                   return (
-                    <button
+                    <Button
                       key={group}
                       type="button"
+                      size="xs"
+                      variant={active ? "default" : "outline"}
+                      aria-pressed={active}
                       onClick={() => toggleGroup(group)}
-                      className={`rounded-sm border px-2 py-1 font-mono text-xs cursor-pointer ${
-                        active
-                          ? "border-primary bg-primary text-primary-foreground"
-                          : "border-border bg-surface-elevated text-muted-foreground"
-                      }`}
+                      className="font-mono"
                     >
                       {BLOOD_GROUP_LABELS[group]}
-                    </button>
+                    </Button>
                   );
                 })}
               </div>

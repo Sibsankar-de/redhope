@@ -44,7 +44,6 @@ import type {
   VerificationStatus,
 } from "@/domain/types";
 import { localPhase2Store } from "@/lib/data/phase2-store";
-import { createLocalAiStore } from "@/lib/data/phase3-ai-store";
 import { localPhase4Store } from "@/lib/data/phase4-store";
 import {
   mapBackendAbuseReport,
@@ -71,7 +70,7 @@ import {
   type BackendOrgOperationalSummaryResponse,
   type BackendOrgQueryResponse,
 } from "./ai-mapper";
-import { ApiError, fetchJson } from "./client";
+import { ApiError, fetchJson, streamPostSse } from "./client";
 
 function buildQuery(params: Record<string, string | undefined>): string {
   const qs = new URLSearchParams();
@@ -506,32 +505,121 @@ export const campaignRepository: CampaignRepository = {
   },
 };
 
+interface BackendStaffRecord {
+  id: string;
+  organizationId: string;
+  userId: string;
+  role: "OWNER" | "ADMIN" | "COORDINATOR" | "INVENTORY_MANAGER" | "STAFF";
+  isActive: boolean;
+  createdAt: string;
+  user: {
+    id: string;
+    email: string;
+    name: string;
+    phone?: string | null;
+  };
+}
+
+function mapBackendStaffRole(
+  role: BackendStaffRecord["role"],
+): StaffMember["role"] {
+  switch (role) {
+    case "OWNER":
+    case "ADMIN":
+      return "ORG_ADMIN";
+    case "COORDINATOR":
+      return "COORDINATOR";
+    case "INVENTORY_MANAGER":
+      return "INVENTORY_MANAGER";
+    case "STAFF":
+    default:
+      return "STAFF_VIEWER";
+  }
+}
+
+function toBackendStaffRole(
+  role: StaffMember["role"],
+): "ADMIN" | "COORDINATOR" | "INVENTORY_MANAGER" | "STAFF" {
+  switch (role) {
+    case "ORG_ADMIN":
+      return "ADMIN";
+    case "COORDINATOR":
+    case "CAMP_MANAGER":
+      return "COORDINATOR";
+    case "INVENTORY_MANAGER":
+      return "INVENTORY_MANAGER";
+    case "STAFF_VIEWER":
+    default:
+      return "STAFF";
+  }
+}
+
+function mapBackendStaffToMember(item: BackendStaffRecord): StaffMember {
+  return {
+    id: item.id,
+    organizationId: item.organizationId,
+    name: item.user?.name ?? "Staff Member",
+    email: item.user?.email ?? "",
+    phone: item.user?.phone ?? null,
+    role: mapBackendStaffRole(item.role),
+    isActive: item.isActive,
+    lastActiveAt: null,
+    createdAt: item.createdAt,
+  };
+}
+
 export const staffRepository: StaffRepository = {
   listStaff() {
     return withLocalFallback(
-      () => fetchJson<StaffMember[]>("/api/v1/organizations/me/staff"),
+      async () => {
+        const res = await fetchJson<
+          BackendStaffRecord[] | { organizationId: string; items: BackendStaffRecord[] }
+        >("/api/v1/organizations/me/staff");
+        const list = Array.isArray(res) ? res : (res.items ?? []);
+        return list.map(mapBackendStaffToMember);
+      },
       () => localPhase2Store.listStaff(),
     );
   },
 
   inviteStaff(input) {
     return withLocalFallback(
-      () =>
-        fetchJson<StaffMember>("/api/v1/organizations/me/staff", {
-          method: "POST",
-          body: JSON.stringify(input),
-        }),
+      async () => {
+        const created = await fetchJson<BackendStaffRecord>(
+          "/api/v1/organizations/me/staff",
+          {
+            method: "POST",
+            body: JSON.stringify({
+              email: input.email,
+              name: input.name,
+              ...(input.phone?.trim() ? { phone: input.phone.trim() } : {}),
+              role: toBackendStaffRole(input.role),
+            }),
+          },
+        );
+        return mapBackendStaffToMember(created);
+      },
       () => localPhase2Store.inviteStaff(input),
     );
   },
 
   updateStaff(id, patch) {
     return withLocalFallback(
-      () =>
-        fetchJson<StaffMember>(`/api/v1/organizations/me/staff/${id}`, {
-          method: "PATCH",
-          body: JSON.stringify(patch),
-        }),
+      async () => {
+        const updated = await fetchJson<BackendStaffRecord>(
+          `/api/v1/organizations/me/staff/${id}`,
+          {
+            method: "PATCH",
+            body: JSON.stringify({
+              ...(patch.role ? { role: toBackendStaffRole(patch.role) } : {}),
+              ...(patch.isActive !== undefined
+                ? { isActive: patch.isActive }
+                : {}),
+            }),
+          },
+        );
+        return mapBackendStaffToMember(updated);
+      },
       () => localPhase2Store.updateStaff(id, patch),
     );
   },
@@ -585,59 +673,138 @@ async function loadOperationalSnapshot(): Promise<AiOperationalSnapshot> {
   };
 }
 
-const localAiStore = createLocalAiStore({
-  loadSnapshot: loadOperationalSnapshot,
-});
-
 export const aiAssistantRepository: AiAssistantRepository = {
-  getOperationalInsights() {
-    return withLocalFallback(
-      async () => {
-        const [inv, ops] = await Promise.all([
-          fetchJson<BackendOrgInventoryInsightsResponse>(
-            "/api/v1/ai/organization/insights/inventory",
-          ),
-          fetchJson<BackendOrgOperationalSummaryResponse>(
-            "/api/v1/ai/organization/insights/summary",
-          ),
-        ]);
-        return mapBackendInsightsToResponse(inv, ops);
-      },
-      () => localAiStore.getOperationalInsights(),
-    );
+  async getOperationalInsights() {
+    const [inv, ops] = await Promise.all([
+      fetchJson<BackendOrgInventoryInsightsResponse>(
+        "/api/v1/ai/organization/insights/inventory",
+      ),
+      fetchJson<BackendOrgOperationalSummaryResponse>(
+        "/api/v1/ai/organization/insights/summary",
+      ),
+    ]);
+    return mapBackendInsightsToResponse(inv, ops);
   },
 
-  askJyoti(query: string) {
-    return withLocalFallback(
-      async () => {
-        const conversationId = localAiStore.getConversationId();
-        const res = await fetchJson<BackendOrgQueryResponse>(
-          "/api/v1/ai/organization/query",
-          {
-            method: "POST",
-            body: JSON.stringify({
-              query,
-              ...(conversationId ? { conversationId } : {}),
-            }),
-          },
-        );
-        if (res.conversationId) {
-          localAiStore.setConversationId(res.conversationId);
-        }
-        const message = mapBackendQueryToMessage(res);
-        localAiStore.appendExchange(query, message);
-        return message;
+  async askJyoti(query: string) {
+    const res = await fetchJson<BackendOrgQueryResponse>(
+      "/api/v1/ai/organization/query",
+      {
+        method: "POST",
+        body: JSON.stringify({ query }),
       },
-      () => localAiStore.askJyoti(query),
     );
+    return mapBackendQueryToMessage(res);
   },
 
   async getConversationHistory() {
-    return localAiStore.getConversationHistory();
+    return [];
   },
 
-  async clearConversationHistory() {
-    localAiStore.clearConversationHistory();
+  async clearConversationHistory() {},
+
+  async listChatSessions() {
+    const res = await fetchJson<{
+      items: Array<{
+        id: string;
+        title: string;
+        updatedAt: string;
+      }>;
+    }>("/api/v1/ai/organization/conversations?page=1&limit=20");
+    return res.items.map((item) => ({
+      id: item.id,
+      title: item.title,
+      updatedAt: item.updatedAt,
+      messages: [],
+    }));
+  },
+
+  async getActiveChatSessionId() {
+    return null;
+  },
+
+  async selectChatSession(sessionId: string) {
+    const res = await fetchJson<{
+      id: string;
+      title: string;
+      messages: Array<{
+        id: string;
+        role: "USER" | "ASSISTANT";
+        content: string;
+        intent: string | null;
+        isError?: boolean;
+        createdAt: string;
+      }>;
+    }>(`/api/v1/ai/organization/conversations/${encodeURIComponent(sessionId)}`);
+    return res.messages.map((msg) => ({
+      id: msg.id,
+      role: msg.role,
+      content: msg.content,
+      category: "GENERAL" as const,
+      timestamp: msg.createdAt,
+      isError: Boolean(msg.isError),
+    }));
+  },
+
+  async startNewChatSession() {},
+
+  async streamOrganizationChat(input, handlers) {
+    await streamPostSse(
+      "/api/v1/ai/organization/chat",
+      {
+        message: input.message,
+        ...(input.conversationId ? { conversationId: input.conversationId } : {}),
+        language: "en",
+      },
+      {
+        onEvent(event, data) {
+          const payload =
+            typeof data === "object" && data !== null
+              ? (data as Record<string, unknown>)
+              : {};
+          if (event === "room" && typeof payload.conversationId === "string") {
+            handlers.onRoom?.({
+              conversationId: payload.conversationId,
+              title:
+                typeof payload.title === "string" ? payload.title : "New Chat",
+            });
+          } else if (event === "delta" && typeof payload.text === "string") {
+            handlers.onDelta?.(payload.text);
+          } else if (event === "done" && typeof payload.conversationId === "string") {
+            handlers.onDone?.({
+              messageId:
+                typeof payload.messageId === "string"
+                  ? payload.messageId
+                  : `msg-${Date.now()}`,
+              conversationId: payload.conversationId,
+              title:
+                typeof payload.title === "string" ? payload.title : "New Chat",
+              disclaimer:
+                typeof payload.disclaimer === "string"
+                  ? payload.disclaimer
+                  : undefined,
+            });
+          } else if (event === "error") {
+            handlers.onError?.({
+              messageId:
+                typeof payload.messageId === "string"
+                  ? payload.messageId
+                  : undefined,
+              conversationId:
+                typeof payload.conversationId === "string"
+                  ? payload.conversationId
+                  : undefined,
+              title:
+                typeof payload.title === "string" ? payload.title : undefined,
+              message:
+                typeof payload.message === "string"
+                  ? payload.message
+                  : "Something went wrong. Try again.",
+            });
+          }
+        },
+      },
+    );
   },
 };
 

@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { CalendarHeart, Users } from "lucide-react";
 import {
   CampRegistrationStatusBadge,
   CampStatusBadge,
@@ -14,7 +15,23 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { Input, Label, Select, Textarea } from "@/components/ui/input";
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
 import { ProgressBar } from "@/components/ui/progress";
 import {
   Table,
@@ -202,18 +219,21 @@ export function CampManager() {
                 onChange={(e) => setQuery(e.target.value)}
                 className="w-48"
               />
-              <Select
-                value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value)}
-                className="w-36"
-                aria-label="Filter camps by status"
-              >
-                <option value="ALL">All Statuses</option>
-                <option value="DRAFT">Draft</option>
-                <option value="UPCOMING">Upcoming</option>
-                <option value="ONGOING">Ongoing</option>
-                <option value="COMPLETED">Completed</option>
-                <option value="CANCELLED">Cancelled</option>
+              <Select value={statusFilter} onValueChange={setStatusFilter}>
+                <SelectTrigger
+                  className="w-36"
+                  aria-label="Filter camps by status"
+                >
+                  <SelectValue placeholder="All Statuses" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="ALL">All Statuses</SelectItem>
+                  <SelectItem value="DRAFT">Draft</SelectItem>
+                  <SelectItem value="UPCOMING">Upcoming</SelectItem>
+                  <SelectItem value="ONGOING">Ongoing</SelectItem>
+                  <SelectItem value="COMPLETED">Completed</SelectItem>
+                  <SelectItem value="CANCELLED">Cancelled</SelectItem>
+                </SelectContent>
               </Select>
             </div>
           </div>
@@ -251,20 +271,23 @@ export function CampManager() {
                       <div className="flex items-center gap-2 shrink-0">
                         <Select
                           value={camp.status}
-                          onChange={(e) =>
-                            handleCampStatusChange(
-                              camp.id,
-                              e.target.value as CampStatus,
-                            )
+                          onValueChange={(value) =>
+                            handleCampStatusChange(camp.id, value as CampStatus)
                           }
-                          className="h-8 w-32 text-xs"
-                          aria-label={`Change status for ${camp.title}`}
                         >
-                          <option value="DRAFT">Draft</option>
-                          <option value="UPCOMING">Upcoming</option>
-                          <option value="ONGOING">Ongoing</option>
-                          <option value="COMPLETED">Completed</option>
-                          <option value="CANCELLED">Cancelled</option>
+                          <SelectTrigger
+                            className="h-8 w-32 text-xs"
+                            aria-label={`Change status for ${camp.title}`}
+                          >
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="DRAFT">Draft</SelectItem>
+                            <SelectItem value="UPCOMING">Upcoming</SelectItem>
+                            <SelectItem value="ONGOING">Ongoing</SelectItem>
+                            <SelectItem value="COMPLETED">Completed</SelectItem>
+                            <SelectItem value="CANCELLED">Cancelled</SelectItem>
+                          </SelectContent>
                         </Select>
                         <Button
                           size="sm"
@@ -311,8 +334,18 @@ export function CampManager() {
 
             {camps.length === 0 ? (
               <Card>
-                <CardContent className="py-8 text-center text-xs text-muted-foreground">
-                  No donation camps found for this filter.
+                <CardContent className="p-0">
+                  <Empty className="py-10">
+                    <EmptyHeader>
+                      <EmptyMedia variant="icon">
+                        <CalendarHeart className="size-4" />
+                      </EmptyMedia>
+                      <EmptyTitle>No donation camps found</EmptyTitle>
+                      <EmptyDescription>
+                        No donation camps match the current filter.
+                      </EmptyDescription>
+                    </EmptyHeader>
+                  </Empty>
                 </CardContent>
               </Card>
             ) : null}
@@ -487,14 +520,21 @@ export function CampManager() {
               />
               <Select
                 value={regGroup}
-                onChange={(e) => setRegGroup(e.target.value as BloodGroup)}
-                aria-label="Registration blood group"
+                onValueChange={(value) => setRegGroup(value as BloodGroup)}
               >
-                {BLOOD_GROUPS.map((g) => (
-                  <option key={g} value={g}>
-                    {BLOOD_GROUP_LABELS[g]}
-                  </option>
-                ))}
+                <SelectTrigger
+                  className="w-full font-mono"
+                  aria-label="Registration blood group"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {BLOOD_GROUPS.map((g) => (
+                    <SelectItem key={g} value={g} className="font-mono">
+                      {BLOOD_GROUP_LABELS[g]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
               </Select>
               <Input
                 placeholder="Phone number"
@@ -587,11 +627,18 @@ export function CampManager() {
                 ))}
                 {registrations.length === 0 ? (
                   <TableRow>
-                    <TableCell
-                      colSpan={6}
-                      className="py-8 text-center text-muted-foreground"
-                    >
-                      No registrations yet for this camp.
+                    <TableCell colSpan={6} className="p-0">
+                      <Empty className="py-10">
+                        <EmptyHeader>
+                          <EmptyMedia variant="icon">
+                            <Users className="size-4" />
+                          </EmptyMedia>
+                          <EmptyTitle>No registrations yet</EmptyTitle>
+                          <EmptyDescription>
+                            Add a donor registration above to start tracking check-ins for this camp.
+                          </EmptyDescription>
+                        </EmptyHeader>
+                      </Empty>
                     </TableCell>
                   </TableRow>
                 ) : null}

@@ -50,7 +50,7 @@ redhope/
 - **Runtime & Tooling:** Node.js ESM (`"type": "module"`), NestJS v12 (`@nestjs/platform-express`), TypeScript 6, Prisma ORM 7 (`@prisma/client`, `@prisma/adapter-pg`), PostgreSQL 17, Zod (`StandardSchemaValidationPipe`), Vitest (unit & e2e), `oxlint` (`--type-aware`), Prettier.
 - **Core Infrastructure & Cross-Cutting:**
   - `src/main.ts` — Application bootstrap (CORS enabled, shutdown hooks, global `StandardSchemaValidationPipe`, listens on `PORT`, default `3000`).
-  - `src/config/settings.ts` — Typed environment configuration (`DATABASE_URL`, `PORT`, `JWT_SECRET`, `JWT_EXPIRES_IN_SECONDS`, and optional `AI_PROVIDER`, `AI_API_KEY`, `AI_MODEL`, `AI_TIMEOUT_MS`).
+  - `src/config/settings.ts` — Typed environment configuration (`DATABASE_URL`, `PORT`, `JWT_SECRET`, `JWT_EXPIRES_IN_SECONDS`, and optional `OPENROUTER_API_KEY`, `OPENROUTER_MODEL`, `AI_TIMEOUT_MS`).
   - `src/app.module.ts` — Root NestJS module registering `PrismaModule`, feature modules, and global `JwtAuthGuard` + `RolesGuard` via `APP_GUARD`.
   - `src/prisma/prisma.module.ts`, `src/prisma/prisma.service.ts` — Global database module wrapping `PrismaClient` with `PrismaPg` and NestJS `OnModuleInit`/`OnModuleDestroy` lifecycle hooks.
   - `src/common/` — Shared auth guards/decorators (`@Public()`, `@Roles()`, `@CurrentUser()`, `JwtAuthGuard`, `RolesGuard`), Node `crypto`-based `scrypt` password hashing and HMAC-SHA256 JWT utilities, Haversine distance calculation, and shared Zod schemas (`bloodGroupSchema`, `paginationQuerySchema`, `locationSearchQuerySchema`).
@@ -84,7 +84,7 @@ redhope/
 
 ### 3.2 `web_client/` (Next.js Web App)
 
-- **Runtime & Tooling:** Next.js 16 (App Router), React 19 (with `babel-plugin-react-compiler`), TypeScript 5, Tailwind CSS v4 (`@tailwindcss/turbopack`), ESLint 9 (`eslint-config-next`), `lucide-react`, `class-variance-authority`, `clsx`, `tailwind-merge`.
+- **Runtime & Tooling:** Next.js 16 (App Router), React 19 (with `babel-plugin-react-compiler`), TypeScript 5, Redux Toolkit & RTK Query (`@reduxjs/toolkit`, `react-redux`), Tailwind CSS v4 (`@tailwindcss/turbopack`), ESLint 9 (`eslint-config-next`), `lucide-react`, `sonner`, `class-variance-authority`, `clsx`, `tailwind-merge`.
 - **Phase 1, Phase 2, Phase 3 & Phase 4 Architecture:**
   - `src/app/` — App Router pages and layouts:
     - `/` (`page.tsx`) — Organization dashboard, activity overview, and Jyoti AI operational brief.
@@ -104,7 +104,8 @@ redhope/
     - `/admin` — Platform administration for user access and organization verification/approval.
   - `src/domain/` — Pure domain models (`types.ts`), blood compatibility/eligibility rules (`blood.ts`), Jyoti AI operational intelligence & query engine (`jyoti-engine.ts`), Phase 4 analytics engine (`analytics.ts`), and repository contracts (`repositories.ts`).
   - `src/lib/api/` & `src/lib/data/` — Typed HTTP client (`client.ts`), API-first repositories (`repositories.ts`), localStorage-backed Phase 2 fallback store (`phase2-store.ts`), Phase 3 Jyoti AI fallback store (`phase3-ai-store.ts`), and Phase 4 ecosystem/trust store (`phase4-store.ts`) behind `src/domain/repositories.ts`.
-  - `src/components/ui/` — Domain-agnostic Swiss/flat UI primitives (`button`, `badge`, `card`, `input`, `progress`, `table`).
+  - `src/store/` — Redux Toolkit store (`index.ts`, `hooks.ts`, `provider.tsx`), RTK Query root API & base query (`api/redhope-api.ts`, `api/base-query.ts`), and modular feature slices/injected APIs (`features/auth/`, `features/dashboard/`, `features/inventory/`, `features/requests/`, `features/donors/`, `features/community/`, `features/intelligence/`, `features/admin/`).
+  - `src/components/ui/` — Domain-agnostic `shadcn/ui` primitives (`alert`, `avatar`, `badge`, `breadcrumb`, `button`, `card`, `dialog`, `dropdown-menu`, `input`, `label`, `progress`, `select`, `separator`, `sheet`, `sidebar`, `skeleton`, `sonner`, `table`, `tabs`, `textarea`, `tooltip`).
   - `src/components/layout/` & `src/components/status-badge.tsx` — App shell navigation and status badge mappings.
   - `src/features/` — Feature modules (`dashboard/`, `assistant/`, `inventory/`, `requests/`, `donors/`, `camps/`, `campaigns/`, `staff/`, `reports/`, `analytics/`, `ecosystem/`, `trust/`, `organization/`, `admin/`).
 - **LLD Conventions:**

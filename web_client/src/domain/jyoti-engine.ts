@@ -14,7 +14,7 @@ import {
 } from "./types";
 
 export const JYOTI_DISCLAIMER =
-  "Jyoti provides operational summaries and decision support from your organization's live records. Always verify clinical suitability, expiry dates, and cross-matching through authorized medical staff.";
+  "Jyoti is an AI agent, it can make mistakes.";
 
 export const JYOTI_SUGGESTED_PROMPTS: string[] = [
   "Give me an operational briefing for today",

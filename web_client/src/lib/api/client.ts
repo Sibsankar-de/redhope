@@ -1,4 +1,4 @@
-import { getAccessToken } from "@/lib/auth/token";
+import { clearAccessToken, getAccessToken } from "@/lib/auth/token";
 
 export class ApiError extends Error {
   constructor(
@@ -15,8 +15,29 @@ export function getApiBaseUrl(): string {
   return (url || "http://localhost:3000").replace(/\/$/, "");
 }
 
-function extractErrorMessage(body: string, fallback: string): string {
+function isHtmlPayload(body: string, contentType: string | null): boolean {
+  if (contentType?.toLowerCase().includes("text/html")) {
+    return true;
+  }
+  const trimmed = body.trimStart().toLowerCase();
+  return trimmed.startsWith("<!doctype") || trimmed.startsWith("<html");
+}
+
+function extractErrorMessage(
+  body: string,
+  status: number,
+  contentType: string | null,
+  fallback: string,
+): string {
   if (!body) return fallback;
+
+  if (isHtmlPayload(body, contentType)) {
+    if (status === 404) {
+      return "API endpoint not found (404). Verify the RedHope API server is running and NEXT_PUBLIC_API_URL is set.";
+    }
+    return `Unexpected server response (${status}). Please try again or check API configuration.`;
+  }
+
   try {
     const parsed = JSON.parse(body) as { message?: string | string[] };
     if (Array.isArray(parsed.message)) {
@@ -28,7 +49,11 @@ function extractErrorMessage(body: string, fallback: string): string {
   } catch {
     // Plain text error body
   }
-  return body;
+
+  const normalized = body.replace(/\s+/g, " ").trim();
+  return normalized.length > 240
+    ? `${normalized.slice(0, 240)}...`
+    : normalized;
 }
 
 export async function fetchJson<T>(
@@ -50,10 +75,18 @@ export async function fetchJson<T>(
   });
 
   if (!response.ok) {
+    if (response.status === 401 && token && !path.startsWith("/api/v1/auth/")) {
+      clearAccessToken();
+    }
     const text = await response.text().catch(() => "");
     throw new ApiError(
       response.status,
-      extractErrorMessage(text, response.statusText || "Request failed"),
+      extractErrorMessage(
+        text,
+        response.status,
+        response.headers.get("content-type"),
+        response.statusText || "Request failed",
+      ),
     );
   }
 
@@ -62,4 +95,86 @@ export async function fetchJson<T>(
   }
 
   return (await response.json()) as T;
+}
+
+export interface SseEventHandlers {
+  onEvent: (event: string, data: unknown) => void;
+}
+
+export async function streamPostSse(
+  path: string,
+  body: unknown,
+  handlers: SseEventHandlers,
+  signal?: AbortSignal,
+): Promise<void> {
+  const token = getAccessToken();
+  const headers = new Headers({
+    "Content-Type": "application/json",
+    Accept: "text/event-stream",
+  });
+  if (token) {
+    headers.set("Authorization", `Bearer ${token}`);
+  }
+
+  const response = await fetch(`${getApiBaseUrl()}${path}`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify(body),
+    signal,
+  });
+
+  if (!response.ok) {
+    if (response.status === 401 && token && !path.startsWith("/api/v1/auth/")) {
+      clearAccessToken();
+    }
+    const text = await response.text().catch(() => "");
+    throw new ApiError(
+      response.status,
+      extractErrorMessage(
+        text,
+        response.status,
+        response.headers.get("content-type"),
+        response.statusText || "Request failed",
+      ),
+    );
+  }
+
+  if (!response.body) {
+    throw new ApiError(500, "Streaming response body is unavailable.");
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+
+    buffer += decoder.decode(value, { stream: true });
+    const frames = buffer.split(/\r?\n\r?\n/);
+    buffer = frames.pop() ?? "";
+
+    for (const frame of frames) {
+      if (!frame.trim()) continue;
+      let eventName = "message";
+      const dataLines: string[] = [];
+
+      for (const line of frame.split(/\r?\n/)) {
+        if (line.startsWith("event:")) {
+          eventName = line.slice(6).trim();
+        } else if (line.startsWith("data:")) {
+          dataLines.push(line.slice(5).trim());
+        }
+      }
+
+      if (dataLines.length === 0) continue;
+      const rawData = dataLines.join("\n");
+      try {
+        handlers.onEvent(eventName, JSON.parse(rawData) as unknown);
+      } catch {
+        handlers.onEvent(eventName, rawData);
+      }
+    }
+  }
 }

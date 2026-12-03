@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { toast } from "sonner";
 import { AuthNotice } from "@/components/auth-notice";
 import { VerificationBadge } from "@/components/status-badge";
 import { Badge } from "@/components/ui/badge";
@@ -23,102 +24,73 @@ import {
 } from "@/components/ui/table";
 import type {
   AuthUser,
-  OrganizationProfile,
   VerificationStatus,
 } from "@/domain/types";
-import { ApiError } from "@/lib/api/client";
-import { adminRepository } from "@/lib/api/repositories";
+import {
+  getQueryErrorMessage,
+  isUnauthorizedError,
+} from "@/store/api/base-query";
+import {
+  useListAdminOrganizationsQuery,
+  useListAdminUsersQuery,
+  useUpdateAdminUserStatusMutation,
+  useVerifyOrganizationMutation,
+} from "@/store/features/admin/admin-api";
 
 export function AdminConsole() {
-  const [organizations, setOrganizations] = React.useState<
-    OrganizationProfile[]
-  >([]);
-  const [users, setUsers] = React.useState<AuthUser[]>([]);
+  const { data: orgsRes, error: orgsError } = useListAdminOrganizationsQuery();
+  const { data: usersRes, error: usersError } = useListAdminUsersQuery();
+  const [verifyOrganization] = useVerifyOrganizationMutation();
+  const [updateUserStatus] = useUpdateAdminUserStatusMutation();
   const [reviewNotes, setReviewNotes] = React.useState<Record<string, string>>(
     {},
   );
-  const [error, setError] = React.useState<{
-    text: string;
-    unauthorized: boolean;
-  } | null>(null);
 
-  const loadAdminData = React.useCallback(async () => {
-    const [orgsRes, usersRes] = await Promise.all([
-      adminRepository.listOrganizations(),
-      adminRepository.listUsers(),
-    ]);
-    setOrganizations(orgsRes.items);
-    setUsers(usersRes.items);
-  }, []);
-
-  React.useEffect(() => {
-    let active = true;
-    Promise.all([
-      adminRepository.listOrganizations(),
-      adminRepository.listUsers(),
-    ])
-      .then(([orgsRes, usersRes]) => {
-        if (!active) return;
-        setOrganizations(orgsRes.items);
-        setUsers(usersRes.items);
-        setError(null);
-      })
-      .catch((err) => {
-        if (!active) return;
-        const unauthorized =
-          err instanceof ApiError && (err.status === 401 || err.status === 403);
-        setError({
-          text:
-            err instanceof ApiError
-              ? err.message
-              : "Failed to load admin console.",
-          unauthorized,
-        });
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
+  const organizations = orgsRes?.items ?? [];
+  const users = usersRes?.items ?? [];
+  const loadError = orgsError ?? usersError;
 
   async function handleReview(
     orgId: string,
     status: Exclude<VerificationStatus, "PENDING">,
   ) {
-    setError(null);
     try {
       const note = reviewNotes[orgId] ?? "";
-      await adminRepository.verifyOrganization(orgId, status, note);
-      await loadAdminData();
+      await verifyOrganization({
+        organizationId: orgId,
+        status,
+        verificationNotes: note,
+      }).unwrap();
+      toast.success(`Organization marked ${status}.`);
     } catch (err) {
-      setError({
-        text:
-          err instanceof ApiError
-            ? err.message
-            : "Failed to update verification.",
-        unauthorized: false,
-      });
+      toast.error(
+        getQueryErrorMessage(err, "Failed to update verification."),
+      );
     }
   }
 
   async function handleToggleUser(user: AuthUser) {
-    setError(null);
     try {
-      await adminRepository.updateUserStatus(user.id, !user.isActive);
-      await loadAdminData();
+      await updateUserStatus({
+        userId: user.id,
+        isActive: !user.isActive,
+      }).unwrap();
+      toast.success(
+        `${user.name} ${user.isActive ? "deactivated" : "activated"}.`,
+      );
     } catch (err) {
-      setError({
-        text:
-          err instanceof ApiError ? err.message : "Failed to update user.",
-        unauthorized: false,
-      });
+      toast.error(getQueryErrorMessage(err, "Failed to update user."));
     }
   }
 
-  if (error?.unauthorized) {
+  if (isUnauthorizedError(loadError)) {
     return (
       <AuthNotice
         title="Platform Admin Access Required"
-        message={error.text}
+        message={getQueryErrorMessage(
+          loadError,
+          "Platform admin access required.",
+        )}
         isUnauthorized
       />
     );
@@ -126,9 +98,9 @@ export function AdminConsole() {
 
   return (
     <div className="space-y-6">
-      {error ? (
+      {loadError ? (
         <div className="rounded-sm border border-status-critical/40 bg-status-critical-bg px-3 py-2 text-xs text-status-critical">
-          {error.text}
+          {getQueryErrorMessage(loadError, "Failed to load admin console.")}
         </div>
       ) : null}
 

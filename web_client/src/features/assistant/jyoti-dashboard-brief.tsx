@@ -3,7 +3,8 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Sparkles } from "lucide-react";
+import { ArrowRight } from "lucide-react";
+import { JyotiLogo } from "@/components/brand/jyoti-logo";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -52,30 +53,28 @@ export function JyotiDashboardBrief() {
     e.preventDefault();
     const trimmed = prompt.trim();
     if (!trimmed) {
-      router.push("/assistant");
+      router.push("/jyoti");
       return;
     }
-    router.push(`/assistant?q=${encodeURIComponent(trimmed)}`);
+    router.push(`/jyoti?q=${encodeURIComponent(trimmed)}`);
   }
 
   return (
     <Card>
-      <CardHeader className="flex-row items-center justify-between gap-2">
+      <CardHeader className="flex-row items-center justify-between gap-2 bg-primary-subtle/50">
         <div className="flex items-center gap-2.5">
-          <span className="inline-flex h-6 w-6 items-center justify-center rounded-sm bg-primary text-primary-foreground">
-            <Sparkles className="h-3.5 w-3.5" />
-          </span>
+          <JyotiLogo size="md" />
           <div>
-            <CardTitle>Jyoti AI Operational Brief</CardTitle>
+            <CardTitle>Jyoti Operational Brief</CardTitle>
             <CardDescription>
               Real-time shortage, shelf-life, and request intelligence for your
               team.
             </CardDescription>
           </div>
         </div>
-        <Link href="/assistant">
+        <Link href="/jyoti">
           <Button size="sm" variant="outline">
-            Open Jyoti AI
+            Open Jyoti
             <ArrowRight className="h-3.5 w-3.5" />
           </Button>
         </Link>

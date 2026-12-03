@@ -552,8 +552,17 @@ export interface AiMessage {
   content: string;
   category: AiQueryCategory;
   timestamp: string;
+  isError?: boolean;
   blocks?: AiStructuredBlock[];
   disclaimer?: string;
+}
+
+export interface AiChatSession {
+  id: string;
+  title: string;
+  updatedAt: string;
+  conversationId?: string;
+  messages: AiMessage[];
 }
 
 export interface AiOperationalSnapshot {

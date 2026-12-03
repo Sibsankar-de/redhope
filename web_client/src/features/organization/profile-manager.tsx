@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { toast } from "sonner";
 import { AuthNotice } from "@/components/auth-notice";
 import { VerificationBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
@@ -12,57 +13,60 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { Input, Label, Select, Textarea } from "@/components/ui/input";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
 import type { OrganizationProfile, OrganizationType } from "@/domain/types";
-import { ApiError } from "@/lib/api/client";
-import { organizationRepository } from "@/lib/api/repositories";
+import {
+  getQueryErrorMessage,
+  isUnauthorizedError,
+} from "@/store/api/base-query";
+import {
+  useGetMyOrganizationQuery,
+  useSubmitVerificationMutation,
+  useUpdateMyOrganizationMutation,
+} from "@/store/features/dashboard/dashboard-api";
 
 export function ProfileManager() {
-  const [org, setOrg] = React.useState<OrganizationProfile | null>(null);
-  const [verificationNotes, setVerificationNotes] = React.useState("");
-  const [message, setMessage] = React.useState<string | null>(null);
-  const [error, setError] = React.useState<{
-    text: string;
-    unauthorized: boolean;
-  } | null>(null);
-  const [saving, setSaving] = React.useState(false);
+  const {
+    data: loadedOrg,
+    error: loadError,
+    isLoading,
+  } = useGetMyOrganizationQuery();
+  const [updateMyOrganization, { isLoading: updatingOrg }] =
+    useUpdateMyOrganizationMutation();
+  const [submitVerification, { isLoading: submittingVerif }] =
+    useSubmitVerificationMutation();
+  const saving = updatingOrg || submittingVerif;
 
-  React.useEffect(() => {
-    let active = true;
-    organizationRepository
-      .getMyOrganization()
-      .then((loaded) => {
-        if (!active) return;
-        setOrg(loaded);
-        setVerificationNotes(loaded.verificationNotes ?? "");
-      })
-      .catch((err) => {
-        if (!active) return;
-        const unauthorized =
-          err instanceof ApiError && (err.status === 401 || err.status === 403);
-        setError({
-          text:
-            err instanceof ApiError
-              ? err.message
-              : "Failed to load organization profile.",
-          unauthorized,
-        });
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
+  const [orgDraft, setOrg] = React.useState<OrganizationProfile | null>(null);
+  const [notesDraft, setVerificationNotes] = React.useState<string | null>(
+    null,
+  );
 
-  if (error && !org) {
+  const org = orgDraft ?? loadedOrg ?? null;
+  const verificationNotes = notesDraft ?? loadedOrg?.verificationNotes ?? "";
+
+  if (loadError && !org) {
     return (
       <AuthNotice
-        message={error.text}
-        isUnauthorized={error.unauthorized}
+        message={getQueryErrorMessage(
+          loadError,
+          "Failed to load organization profile.",
+        )}
+        isUnauthorized={isUnauthorizedError(loadError)}
       />
     );
   }
 
-  if (!org) {
+  if (isLoading || !org) {
     return (
       <div className="text-sm text-muted-foreground">
         Loading organization profile...
@@ -73,11 +77,8 @@ export function ProfileManager() {
   async function handleSaveProfile(e: React.FormEvent) {
     e.preventDefault();
     if (!org) return;
-    setSaving(true);
-    setMessage(null);
-    setError(null);
     try {
-      const updated = await organizationRepository.updateMyOrganization({
+      const updated = await updateMyOrganization({
         name: org.name,
         type: org.type,
         licenseNumber: org.licenseNumber,
@@ -88,40 +89,24 @@ export function ProfileManager() {
         state: org.state,
         postalCode: org.postalCode,
         operatingHours: org.operatingHours,
-      });
+      }).unwrap();
       setOrg(updated);
-      setMessage("Organization profile saved.");
+      toast.success("Organization profile saved.");
     } catch (err) {
-      setError({
-        text:
-          err instanceof ApiError ? err.message : "Failed to save profile.",
-        unauthorized: false,
-      });
-    } finally {
-      setSaving(false);
+      toast.error(getQueryErrorMessage(err, "Failed to save profile."));
     }
   }
 
   async function handleSubmitVerification(e: React.FormEvent) {
     e.preventDefault();
-    setSaving(true);
-    setMessage(null);
-    setError(null);
     try {
-      const updated =
-        await organizationRepository.submitVerification(verificationNotes);
+      const updated = await submitVerification({
+        verificationNotes,
+      }).unwrap();
       setOrg(updated);
-      setMessage("Verification packet submitted for administrative review.");
+      toast.success("Verification packet submitted for administrative review.");
     } catch (err) {
-      setError({
-        text:
-          err instanceof ApiError
-            ? err.message
-            : "Failed to submit verification.",
-        unauthorized: false,
-      });
-    } finally {
-      setSaving(false);
+      toast.error(getQueryErrorMessage(err, "Failed to submit verification."));
     }
   }
 
@@ -136,17 +121,6 @@ export function ProfileManager() {
             </CardDescription>
           </CardHeader>
           <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            {message ? (
-              <div className="sm:col-span-2 rounded-sm border border-status-ok/30 bg-status-ok-bg px-3 py-2 text-xs text-status-ok">
-                {message}
-              </div>
-            ) : null}
-            {error ? (
-              <div className="sm:col-span-2 rounded-sm border border-status-critical/40 bg-status-critical-bg px-3 py-2 text-xs text-status-critical">
-                {error.text}
-              </div>
-            ) : null}
-
             <div className="space-y-1.5 sm:col-span-2">
               <Label htmlFor="prof-name">Organization Name</Label>
               <Input
@@ -160,17 +134,21 @@ export function ProfileManager() {
             <div className="space-y-1.5">
               <Label htmlFor="prof-type">Type</Label>
               <Select
-                id="prof-type"
                 value={org.type}
-                onChange={(e) =>
-                  setOrg({ ...org, type: e.target.value as OrganizationType })
+                onValueChange={(value) =>
+                  setOrg({ ...org, type: value as OrganizationType })
                 }
               >
-                <option value="BLOOD_BANK">Blood Bank</option>
-                <option value="HOSPITAL">Hospital</option>
-                <option value="NGO">NGO</option>
-                <option value="CLINIC">Clinic</option>
-                <option value="OTHER">Other</option>
+                <SelectTrigger id="prof-type" className="w-full">
+                  <SelectValue placeholder="Organization type" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="BLOOD_BANK">Blood Bank</SelectItem>
+                  <SelectItem value="HOSPITAL">Hospital</SelectItem>
+                  <SelectItem value="NGO">NGO</SelectItem>
+                  <SelectItem value="CLINIC">Clinic</SelectItem>
+                  <SelectItem value="OTHER">Other</SelectItem>
+                </SelectContent>
               </Select>
             </div>
 

@@ -1,37 +1,34 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
-import { ArrowRight, RefreshCw, Send, Sparkles, Trash2 } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { ArrowUp, History, Plus } from "lucide-react";
 import { AuthNotice } from "@/components/auth-notice";
-import { Badge } from "@/components/ui/badge";
+import { JyotiLogo } from "@/components/brand/jyoti-logo";
+import { useNav } from "@/components/layout/nav-context";
 import { Button } from "@/components/ui/button";
 import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import {
-  JYOTI_DISCLAIMER,
-  JYOTI_SUGGESTED_PROMPTS,
-  JYOTI_WORKFLOW_SHORTCUTS,
-} from "@/domain/jyoti-engine";
-import type {
-  AiInsight,
-  AiMessage,
-  AiSnapshotSummary,
-} from "@/domain/types";
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Textarea } from "@/components/ui/textarea";
+import { JYOTI_DISCLAIMER, JYOTI_SUGGESTED_PROMPTS } from "@/domain/jyoti-engine";
+import type { AiChatSession, AiMessage } from "@/domain/types";
 import { ApiError } from "@/lib/api/client";
 import { aiAssistantRepository } from "@/lib/api/repositories";
-import { JyotiInsightCard } from "./jyoti-insight-card";
 import { JyotiMessageView } from "./jyoti-message-view";
 
-export function JyotiWorkspace() {
-  const [insights, setInsights] = React.useState<AiInsight[]>([]);
-  const [summary, setSummary] = React.useState<AiSnapshotSummary | null>(null);
+export function JyotiWorkspace({ chatRoomId }: { chatRoomId?: string }) {
+  const router = useRouter();
+  const { setOverride } = useNav();
+  const [sessions, setSessions] = React.useState<AiChatSession[]>([]);
+  const [activeSessionId, setActiveSessionId] = React.useState<string | null>(
+    chatRoomId ?? null,
+  );
   const [messages, setMessages] = React.useState<AiMessage[]>([]);
   const [query, setQuery] = React.useState("");
   const [loading, setLoading] = React.useState(true);
@@ -41,104 +38,280 @@ export function JyotiWorkspace() {
     unauthorized: boolean;
   } | null>(null);
   const initialQueryHandledRef = React.useRef(false);
-
-  const loadWorkspace = React.useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const [insightsRes, history] = await Promise.all([
-        aiAssistantRepository.getOperationalInsights(),
-        aiAssistantRepository.getConversationHistory(),
-      ]);
-      setInsights(insightsRes.insights);
-      setSummary(insightsRes.summary);
-      setMessages(history);
-    } catch (err) {
-      const unauthorized =
-        err instanceof ApiError && (err.status === 401 || err.status === 403);
-      setError({
-        text:
-          err instanceof ApiError
-            ? err.message
-            : "Failed to load Jyoti AI operational workspace.",
-        unauthorized,
-      });
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const messagesEndRef = React.useRef<HTMLDivElement>(null);
 
   React.useEffect(() => {
-    void loadWorkspace();
-  }, [loadWorkspace]);
-
-  const submitQuery = React.useCallback(async (rawQuery: string) => {
-    const trimmed = rawQuery.trim();
-    if (!trimmed) return;
-
-    const optimisticUserMsg: AiMessage = {
-      id: `user-temp-${Date.now()}`,
-      role: "USER",
-      content: trimmed,
-      category: "GENERAL",
-      timestamp: new Date().toISOString(),
-    };
-
-    setSubmitting(true);
-    setQuery("");
-    setMessages((prev) => [...prev, optimisticUserMsg]);
-
-    try {
-      const assistantReply = await aiAssistantRepository.askJyoti(trimmed);
-      setMessages((prev) => [...prev, assistantReply]);
-    } catch (err) {
-      const unauthorized =
-        err instanceof ApiError && (err.status === 401 || err.status === 403);
-      if (unauthorized) {
+    let active = true;
+    Promise.all([
+      aiAssistantRepository.listChatSessions(),
+      chatRoomId
+        ? aiAssistantRepository.selectChatSession(chatRoomId)
+        : Promise.resolve([] as AiMessage[]),
+    ])
+      .then(([allSessions, roomMessages]) => {
+        if (!active) return;
+        setSessions(allSessions);
+        setActiveSessionId(chatRoomId ?? null);
+        setMessages(roomMessages);
+        setError(null);
+      })
+      .catch((err) => {
+        if (!active) return;
+        const unauthorized =
+          err instanceof ApiError && (err.status === 401 || err.status === 403);
         setError({
-          text: err instanceof ApiError ? err.message : "Authentication required.",
-          unauthorized: true,
+          text:
+            err instanceof ApiError
+              ? err.message
+              : "Failed to load Jyoti conversation.",
+          unauthorized,
         });
-      } else {
-        setMessages((prev) => [
-          ...prev,
-          {
-            id: `error-${Date.now()}`,
-            role: "ASSISTANT",
-            content:
-              err instanceof ApiError
-                ? err.message
-                : "Unable to process that query right now. Please try again.",
-            category: "GENERAL",
-            timestamp: new Date().toISOString(),
-          },
-        ]);
-      }
-    } finally {
-      setSubmitting(false);
-    }
-  }, []);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [chatRoomId]);
 
   React.useEffect(() => {
-    if (loading || error || initialQueryHandledRef.current) return;
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages, submitting]);
+
+  const submitQuery = React.useCallback(
+    async (rawQuery: string) => {
+      const trimmed = rawQuery.trim();
+      if (!trimmed) return;
+
+      const nowIso = new Date().toISOString();
+      const userMsgId = `user-temp-${Date.now()}`;
+      const streamMsgId = `assistant-stream-${Date.now()}`;
+
+      setSubmitting(true);
+      setQuery("");
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: userMsgId,
+          role: "USER",
+          content: trimmed,
+          category: "GENERAL",
+          timestamp: nowIso,
+        },
+        {
+          id: streamMsgId,
+          role: "ASSISTANT",
+          content: "",
+          category: "GENERAL",
+          timestamp: nowIso,
+        },
+      ]);
+
+      try {
+        await aiAssistantRepository.streamOrganizationChat(
+          {
+            message: trimmed,
+            conversationId: activeSessionId ?? undefined,
+          },
+          {
+            onRoom(room) {
+              setActiveSessionId(room.conversationId);
+              setSessions((prev) => {
+                const rest = prev.filter((s) => s.id !== room.conversationId);
+                return [
+                  {
+                    id: room.conversationId,
+                    title: room.title,
+                    updatedAt: new Date().toISOString(),
+                    messages: [],
+                  },
+                  ...rest,
+                ];
+              });
+              if (
+                typeof window !== "undefined" &&
+                window.location.pathname !== `/jyoti/${room.conversationId}`
+              ) {
+                window.history.replaceState(
+                  null,
+                  "",
+                  `/jyoti/${room.conversationId}`,
+                );
+              }
+            },
+            onDelta(text) {
+              setMessages((prev) =>
+                prev.map((msg) =>
+                  msg.id === streamMsgId
+                    ? { ...msg, content: msg.content + text }
+                    : msg,
+                ),
+              );
+            },
+            onDone(meta) {
+              setMessages((prev) =>
+                prev.map((msg) =>
+                  msg.id === streamMsgId
+                    ? {
+                        ...msg,
+                        id: meta.messageId,
+                        isError: false,
+                        disclaimer: meta.disclaimer,
+                      }
+                    : msg,
+                ),
+              );
+            },
+            onError(errPayload) {
+              setMessages((prev) =>
+                prev.map((msg) =>
+                  msg.id === streamMsgId
+                    ? {
+                        ...msg,
+                        id: errPayload.messageId ?? streamMsgId,
+                        content:
+                          errPayload.message || "Something went wrong. Try again.",
+                        isError: true,
+                      }
+                    : msg,
+                ),
+              );
+            },
+          },
+        );
+      } catch (err) {
+        const unauthorized =
+          err instanceof ApiError && (err.status === 401 || err.status === 403);
+        if (unauthorized) {
+          setError({
+            text:
+              err instanceof ApiError ? err.message : "Authentication required.",
+            unauthorized: true,
+          });
+        } else {
+          setMessages((prev) =>
+            prev.map((msg) =>
+              msg.id === streamMsgId && !msg.content
+                ? {
+                    ...msg,
+                    content: "Something went wrong. Try again.",
+                    isError: true,
+                  }
+                : msg,
+            ),
+          );
+        }
+      } finally {
+        setSubmitting(false);
+      }
+    },
+    [activeSessionId],
+  );
+
+  React.useEffect(() => {
+    if (loading || error || initialQueryHandledRef.current || chatRoomId) return;
     if (typeof window === "undefined") return;
 
     const params = new URLSearchParams(window.location.search);
     const initialQ = params.get("q")?.trim();
     initialQueryHandledRef.current = true;
     if (initialQ) {
-      void submitQuery(initialQ);
+      queueMicrotask(() => {
+        void submitQuery(initialQ);
+      });
     }
-  }, [loading, error, submitQuery]);
+  }, [loading, error, chatRoomId, submitQuery]);
 
-  async function handleClearHistory() {
-    await aiAssistantRepository.clearConversationHistory();
+  const handleSelectSession = React.useCallback(
+    (sessionId: string) => {
+      if (!sessionId || sessionId === activeSessionId) return;
+      router.push(`/jyoti/${sessionId}`);
+    },
+    [activeSessionId, router],
+  );
+
+  const handleNewChat = React.useCallback(async () => {
+    await aiAssistantRepository.startNewChatSession();
+    setActiveSessionId(null);
     setMessages([]);
-  }
+    router.push("/jyoti");
+  }, [router]);
+
+  React.useEffect(() => {
+    setOverride({
+      title: "Jyoti",
+      subtitle: null,
+      icon: <JyotiLogo size="sm" priority />,
+      fullBleed: true,
+      actions: loading ? null : (
+        <div className="flex items-center gap-2">
+          {sessions.length > 0 ? (
+            <Select
+              value={activeSessionId ?? ""}
+              onValueChange={handleSelectSession}
+              disabled={submitting}
+            >
+              <SelectTrigger
+                size="sm"
+                aria-label="Previous chats"
+                className="w-44 sm:w-64 bg-background"
+              >
+                <History className="h-3.5 w-3.5 text-muted-foreground" />
+                <SelectValue placeholder="Previous chats" />
+              </SelectTrigger>
+              <SelectContent align="end">
+                {sessions.map((session) => (
+                  <SelectItem key={session.id} value={session.id}>
+                    {session.title}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          ) : null}
+
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={submitting || (messages.length === 0 && !activeSessionId)}
+            onClick={() => void handleNewChat()}
+          >
+            <Plus className="h-3.5 w-3.5" />
+            New Chat
+          </Button>
+        </div>
+      ),
+    });
+  }, [
+    setOverride,
+    loading,
+    sessions,
+    activeSessionId,
+    submitting,
+    messages.length,
+    handleSelectSession,
+    handleNewChat,
+  ]);
+
+  React.useEffect(() => {
+    return () => {
+      setOverride(null);
+    };
+  }, [setOverride]);
 
   function handleFormSubmit(e: React.FormEvent) {
     e.preventDefault();
     void submitQuery(query);
+  }
+
+  function handleKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      if (!submitting && query.trim()) {
+        void submitQuery(query);
+      }
+    }
   }
 
   if (error) {
@@ -147,216 +320,112 @@ export function JyotiWorkspace() {
     );
   }
 
-  if (loading || !summary) {
+  if (loading) {
     return (
-      <div className="text-sm text-muted-foreground">
-        Loading Jyoti AI workspace...
+      <div className="flex h-[calc(100dvh-3.5rem)] w-full flex-col space-y-4 px-4 py-6 sm:px-6 lg:px-8">
+        <div className="mx-auto w-full max-w-5xl space-y-4">
+          <Skeleton className="h-24 w-full" />
+          <Skeleton className="h-16 w-3/4" />
+        </div>
       </div>
     );
   }
 
-  const shortageCount =
-    summary.criticalOrOutGroups.length + summary.lowGroups.length;
+  const lastMessage = messages[messages.length - 1];
+  const isWaitingFirstChunk =
+    submitting &&
+    lastMessage?.role === "ASSISTANT" &&
+    lastMessage.content.length === 0;
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-3 rounded-sm border border-border bg-surface p-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2">
-            <span className="inline-flex h-6 w-6 items-center justify-center rounded-sm bg-primary text-primary-foreground">
-              <Sparkles className="h-3.5 w-3.5" />
-            </span>
-            <span className="text-sm font-semibold">
-              {summary.organizationName} — Jyoti Operational Intelligence
-            </span>
-            <Badge variant="info">PHASE 3 AI</Badge>
+    <div className="flex h-[calc(100dvh-3.5rem)] w-full flex-col">
+      <div className="flex-1 overflow-y-auto px-4 py-6 sm:px-6 lg:px-8">
+        {messages.length === 0 ? (
+          <div className="mx-auto flex h-full max-w-3xl flex-col items-center justify-center text-center space-y-6">
+            <div className="flex flex-col items-center space-y-3">
+              <JyotiLogo size="xl" priority />
+              <div className="space-y-1">
+                <h2 className="text-xl font-semibold tracking-tight text-foreground">
+                  How can I help today?
+                </h2>
+                <p className="text-sm text-muted-foreground max-w-lg leading-relaxed">
+                  Conversational blood bank &amp; coordination assistant
+                </p>
+              </div>
+            </div>
+
+            <div className="grid w-full gap-2.5 sm:grid-cols-2">
+              {JYOTI_SUGGESTED_PROMPTS.map((prompt) => (
+                <Button
+                  key={prompt}
+                  type="button"
+                  variant="outline"
+                  disabled={submitting}
+                  onClick={() => void submitQuery(prompt)}
+                  className="h-auto justify-start whitespace-normal bg-surface px-4 py-3 text-left text-xs font-normal text-foreground"
+                >
+                  {prompt}
+                </Button>
+              ))}
+            </div>
           </div>
-          <p className="text-xs text-muted-foreground">{JYOTI_DISCLAIMER}</p>
-        </div>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => void loadWorkspace()}
-          disabled={loading}
-        >
-          <RefreshCw className="h-3.5 w-3.5" />
-          Refresh Snapshot
-        </Button>
+        ) : (
+          <div className="mx-auto w-full max-w-5xl space-y-5 px-1">
+            {messages
+              .filter(
+                (msg) =>
+                  !(
+                    msg.role === "ASSISTANT" &&
+                    msg.content.length === 0 &&
+                    submitting
+                  ),
+              )
+              .map((message) => (
+                <JyotiMessageView key={message.id} message={message} />
+              ))}
+
+            {isWaitingFirstChunk ? (
+              <div className="flex items-center gap-2.5 py-2 text-xs text-muted-foreground">
+                <JyotiLogo size="sm" />
+                <span>Jyoti is analyzing your live records...</span>
+              </div>
+            ) : null}
+
+            <div ref={messagesEndRef} />
+          </div>
+        )}
       </div>
 
-      <section className="grid grid-cols-2 gap-4 lg:grid-cols-5">
-        <Card>
-          <CardHeader className="py-3">
-            <CardDescription>Total Units</CardDescription>
-            <CardTitle className="font-mono text-2xl font-bold tabular-nums">
-              {summary.totalUnitsAvailable}
-            </CardTitle>
-          </CardHeader>
-        </Card>
-        <Card>
-          <CardHeader className="py-3">
-            <CardDescription>Shortage Groups</CardDescription>
-            <CardTitle className="font-mono text-2xl font-bold tabular-nums">
-              {shortageCount}
-            </CardTitle>
-          </CardHeader>
-        </Card>
-        <Card>
-          <CardHeader className="py-3">
-            <CardDescription>Expiry Watch</CardDescription>
-            <CardTitle className="font-mono text-2xl font-bold tabular-nums">
-              {summary.expiryWatchGroups.length}
-            </CardTitle>
-          </CardHeader>
-        </Card>
-        <Card>
-          <CardHeader className="py-3">
-            <CardDescription>Urgent Requests</CardDescription>
-            <CardTitle className="font-mono text-2xl font-bold tabular-nums">
-              {summary.urgentRequestsCount}
-            </CardTitle>
-          </CardHeader>
-        </Card>
-        <Card className="col-span-2 lg:col-span-1">
-          <CardHeader className="py-3">
-            <CardDescription>Eligible Donors</CardDescription>
-            <CardTitle className="font-mono text-2xl font-bold tabular-nums">
-              {summary.eligibleDonorsCount}
-            </CardTitle>
-          </CardHeader>
-        </Card>
-      </section>
-
-      <div className="grid gap-6 lg:grid-cols-12">
-        <section className="lg:col-span-7 space-y-4">
-          <Card>
-            <CardHeader className="flex-row items-center justify-between gap-2">
-              <div>
-                <CardTitle>Ask Jyoti</CardTitle>
-                <CardDescription>
-                  Natural-language queries across inventory, shortages, expiry,
-                  requests, donations, camps, and workflows.
-                </CardDescription>
-              </div>
-              {messages.length > 0 ? (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => void handleClearHistory()}
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                  Clear
-                </Button>
-              ) : null}
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="space-y-2">
-                <div className="text-xs font-medium text-muted-foreground">
-                  Suggested Prompts
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {JYOTI_SUGGESTED_PROMPTS.map((prompt) => (
-                    <button
-                      key={prompt}
-                      type="button"
-                      disabled={submitting}
-                      onClick={() => void submitQuery(prompt)}
-                      className="rounded-sm border border-border bg-surface px-2.5 py-1 text-xs text-foreground transition-colors hover:bg-muted disabled:opacity-50 cursor-pointer text-left"
-                    >
-                      {prompt}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="space-y-3 border-t border-border pt-4">
-                {messages.length === 0 ? (
-                  <div className="rounded-sm border border-dashed border-border bg-surface px-4 py-8 text-center">
-                    <p className="text-sm font-medium text-foreground">
-                      No queries asked yet
-                    </p>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      Select a suggested prompt above or ask a question below
-                      about stock levels, urgent requests, or donation camps.
-                    </p>
-                  </div>
-                ) : (
-                  messages.map((message) => (
-                    <JyotiMessageView key={message.id} message={message} />
-                  ))
-                )}
-              </div>
-
-              <form
-                onSubmit={handleFormSubmit}
-                className="flex flex-col gap-2 border-t border-border pt-4 sm:flex-row"
-              >
-                <Input
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Ask Jyoti (e.g., How many O- units do we have?)"
-                  aria-label="Ask Jyoti"
-                  disabled={submitting}
-                />
-                <Button
-                  type="submit"
-                  disabled={submitting || !query.trim()}
-                  className="shrink-0"
-                >
-                  <Send className="h-3.5 w-3.5" />
-                  {submitting ? "Analyzing..." : "Ask Jyoti"}
-                </Button>
-              </form>
-            </CardContent>
-          </Card>
-        </section>
-
-        <aside className="lg:col-span-5 space-y-4">
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                Live Operational Insights
-              </h2>
-              <span className="font-mono text-[11px] text-muted-foreground">
-                {insights.length} checks
-              </span>
-            </div>
-            {insights.map((insight) => (
-              <JyotiInsightCard key={insight.id} insight={insight} />
-            ))}
+      <div className="px-4 pb-4 pt-3 sm:px-6 lg:px-8">
+        <form
+          onSubmit={handleFormSubmit}
+          className="mx-auto w-full max-w-5xl space-y-2"
+        >
+          <div className="flex items-end gap-2 rounded-lg border border-input bg-surface p-2 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/25">
+            <Textarea
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={handleKeyDown}
+              placeholder="Message Jyoti... (Enter to send, Shift+Enter for new line)"
+              aria-label="Message Jyoti"
+              disabled={submitting}
+              rows={1}
+              className="min-h-9 max-h-40 resize-none border-0 bg-transparent px-2 py-1.5 shadow-none focus-visible:ring-0 dark:bg-transparent"
+            />
+            <Button
+              type="submit"
+              size="icon-sm"
+              disabled={submitting || !query.trim()}
+              aria-label="Send message"
+              className="shrink-0"
+            >
+              <ArrowUp className="h-4 w-4" strokeWidth={2.5} />
+            </Button>
           </div>
-
-          <Card>
-            <CardHeader>
-              <CardTitle>Common Organizational Workflows</CardTitle>
-              <CardDescription>
-                Direct shortcuts to complete routine blood bank and coordination
-                tasks.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="divide-y divide-border p-0">
-              {JYOTI_WORKFLOW_SHORTCUTS.map((shortcut) => (
-                <Link
-                  key={shortcut.href}
-                  href={shortcut.href}
-                  className="flex items-center justify-between gap-3 px-5 py-3 transition-colors hover:bg-muted/50"
-                >
-                  <div>
-                    <div className="text-sm font-medium text-foreground">
-                      {shortcut.label}
-                    </div>
-                    {shortcut.description ? (
-                      <div className="text-xs text-muted-foreground">
-                        {shortcut.description}
-                      </div>
-                    ) : null}
-                  </div>
-                  <ArrowRight className="h-4 w-4 shrink-0 text-muted-foreground" />
-                </Link>
-              ))}
-            </CardContent>
-          </Card>
-        </aside>
+          <p className="text-center text-[11px] text-muted-foreground">
+            {JYOTI_DISCLAIMER}
+          </p>
+        </form>
       </div>
     </div>
   );

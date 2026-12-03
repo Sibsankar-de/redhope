@@ -11,7 +11,15 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { Input, Label, Select } from "@/components/ui/input";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { canDonorDonateTo, getDonorEligibility } from "@/domain/blood";
 import {
   BLOOD_GROUP_LABELS,
@@ -163,19 +171,25 @@ export function RequestCoordinationPanel({
                       </span>
                       <Select
                         value={coord.status}
-                        onChange={(e) =>
+                        onValueChange={(value) =>
                           handleStatusChange(
                             coord.id,
-                            e.target.value as DonorCoordinationStatus,
+                            value as DonorCoordinationStatus,
                           )
                         }
-                        className="h-7 w-32 text-xs"
-                        aria-label={`Update coordination status for ${coord.donorName}`}
                       >
-                        <option value="INVITED">Invited</option>
-                        <option value="CONFIRMED">Confirmed</option>
-                        <option value="COMPLETED">Completed</option>
-                        <option value="DECLINED">Declined</option>
+                        <SelectTrigger
+                          className="h-7 w-32 text-xs"
+                          aria-label={`Update coordination status for ${coord.donorName}`}
+                        >
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="INVITED">Invited</SelectItem>
+                          <SelectItem value="CONFIRMED">Confirmed</SelectItem>
+                          <SelectItem value="COMPLETED">Completed</SelectItem>
+                          <SelectItem value="DECLINED">Declined</SelectItem>
+                        </SelectContent>
                       </Select>
                     </div>
                   </div>
