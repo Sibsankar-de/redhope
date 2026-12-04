@@ -12,6 +12,7 @@ enum NotificationType {
   PARTNERSHIP_UPDATE
   COLLABORATION_REQUEST
   TRUST_ALERT
+  REQUEST_ROUTED
 }
 
 model Notification {

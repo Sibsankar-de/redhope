@@ -6,10 +6,12 @@ import com.redhope.app.data.remote.dto.BloodRequestUpdateDto
 import com.redhope.app.data.remote.dto.CreateAbuseReportRequestDto
 import com.redhope.app.data.remote.dto.CreateBloodRequestDto
 import com.redhope.app.data.remote.dto.CreateRequestUpdateDto
+import com.redhope.app.data.remote.dto.DonorResponseDto
 import com.redhope.app.data.remote.dto.DonorRespondRequestDto
 import com.redhope.app.data.remote.dto.PaginatedResponseDto
 import com.redhope.app.data.remote.dto.UpdateFulfilmentDto
 import com.redhope.app.data.remote.dto.toDomain
+import com.redhope.app.data.remote.dto.toResponderOrNull
 import com.redhope.app.domain.model.BloodGroup
 import com.redhope.app.domain.model.BloodRequest
 import com.redhope.app.domain.model.CreateBloodRequestInput
@@ -39,6 +41,38 @@ class RemoteBloodRequestRepository(
 
     private val _nearbyRequests = MutableStateFlow(localStore?.loadNearbyRequests().orEmpty())
     override val nearbyRequests: StateFlow<List<BloodRequest>> = _nearbyRequests.asStateFlow()
+
+    private val _matchedRequests = MutableStateFlow<List<BloodRequest>>(emptyList())
+    override val matchedRequests: StateFlow<List<BloodRequest>> = _matchedRequests.asStateFlow()
+
+    override suspend fun refreshMatchedRequests(): Result<Unit> = runCatching {
+        try {
+            val raw = apiClient.get("/api/v1/requests/donor/matched?limit=50")
+            val page = apiClient.json.decodeFromString<PaginatedResponseDto<BloodRequestDto>>(raw)
+            _matchedRequests.value = page.items.map { it.toDomain() }
+        } catch (error: ApiException) {
+            // 404: the user has no donor profile, so nothing can match them.
+            if (error.statusCode != 404) throw error
+            _matchedRequests.value = emptyList()
+        }
+    }
+
+    override suspend fun loadRequest(requestId: String): Result<BloodRequest> = runCatching {
+        val raw = apiClient.get("/api/v1/requests/$requestId")
+        apiClient.json.decodeFromString<BloodRequestDto>(raw).toDomain()
+    }
+
+    override suspend fun refreshDonorResponses(requestId: String): Result<Unit> = runCatching {
+        val raw = apiClient.get("/api/v1/requests/$requestId/donor-responses")
+        val donorResponders = apiClient.json.decodeFromString<List<DonorResponseDto>>(raw)
+            .mapNotNull { it.toResponderOrNull() }
+        val target = _requests.value.firstOrNull { it.id == requestId } ?: return@runCatching
+        updateStoredRequest(
+            target.copy(
+                responders = target.responders.filter { it.responderType != ResponderType.DONOR } + donorResponders
+            )
+        )
+    }
 
     override suspend fun refreshRequests(): Result<Unit> = runCatching {
         val raw = apiClient.get("/api/v1/requests/me?limit=50")
@@ -392,11 +426,13 @@ class RemoteBloodRequestRepository(
     private fun findRequest(requestId: String): BloodRequest? =
         _requests.value.firstOrNull { it.id == requestId }
             ?: _nearbyRequests.value.firstOrNull { it.id == requestId }
+            ?: _matchedRequests.value.firstOrNull { it.id == requestId }
             ?: localStore?.loadNearbyRequests()?.firstOrNull { it.id == requestId }
 
     private fun updateStoredRequest(updated: BloodRequest) {
         _requests.update { items -> items.map { if (it.id == updated.id) updated else it } }
         _nearbyRequests.update { items -> items.map { if (it.id == updated.id) updated else it } }
+        _matchedRequests.update { items -> items.map { if (it.id == updated.id) updated else it } }
         if (localStore != null) {
             val all = localStore.loadNearbyRequests()
             if (all.any { it.id == updated.id }) {

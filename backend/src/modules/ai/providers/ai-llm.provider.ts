@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { OpenRouter } from '@openrouter/sdk';
+import type { ChatMessages } from '@openrouter/sdk/models';
 import { settings } from '../../../config/settings.js';
 
 export interface LlmCompletionInput {
@@ -19,6 +20,35 @@ export interface LlmStreamInput {
   messages: LlmStreamMessage[];
   language?: string;
   maxTokens?: number;
+}
+
+export interface LlmToolCall {
+  id: string;
+  name: string;
+  /** Raw JSON-encoded arguments exactly as the model produced them. */
+  arguments: string;
+}
+
+export type LlmChatMessage =
+  | { role: 'system' | 'user'; content: string }
+  | { role: 'assistant'; content: string | null; toolCalls?: LlmToolCall[] }
+  | { role: 'tool'; toolCallId: string; content: string };
+
+export interface LlmToolDefinition {
+  name: string;
+  description: string;
+  parameters: Record<string, unknown>;
+}
+
+export interface LlmToolCompletionInput {
+  messages: LlmChatMessage[];
+  tools: LlmToolDefinition[];
+  maxTokens?: number;
+}
+
+export interface LlmToolCompletion {
+  content: string | null;
+  toolCalls: LlmToolCall[];
 }
 
 const LANGUAGE_NAMES: Record<string, string> = {
@@ -48,6 +78,47 @@ function buildTtsAccent(language?: string): string {
   }
   const name = LANGUAGE_NAMES[language.toLowerCase()] ?? language;
   return `natural ${name} accent`;
+}
+
+type ChatContent = ChatMessages['content'];
+
+function extractText(content: ChatContent | undefined): string {
+  if (typeof content === 'string') {
+    return content;
+  }
+  if (Array.isArray(content)) {
+    return content
+      .map((part) => (part.type === 'text' && 'text' in part ? part.text : ''))
+      .join('');
+  }
+  return '';
+}
+
+function toSdkMessage(message: LlmChatMessage): ChatMessages {
+  switch (message.role) {
+    case 'assistant':
+      return {
+        role: 'assistant',
+        content: message.content,
+        ...(message.toolCalls && message.toolCalls.length > 0
+          ? {
+              toolCalls: message.toolCalls.map((call) => ({
+                id: call.id,
+                type: 'function' as const,
+                function: { name: call.name, arguments: call.arguments },
+              })),
+            }
+          : {}),
+      };
+    case 'tool':
+      return {
+        role: 'tool',
+        toolCallId: message.toolCallId,
+        content: message.content,
+      };
+    default:
+      return { role: message.role, content: message.content };
+  }
 }
 
 function buildFallbackTitle(firstMessage: string): string {
@@ -81,6 +152,19 @@ export class AiLlmProvider {
    * can cleanly fall back to deterministic domain responses.
    */
   async generateText(input: LlmCompletionInput): Promise<string | null> {
+    return this.generateChat({
+      systemPrompt: input.systemPrompt,
+      messages: [{ role: 'user', content: input.userPrompt }],
+      language: input.language,
+      maxTokens: input.maxTokens,
+    });
+  }
+
+  /**
+   * Generates one non-streamed reply to a multi-turn conversation.
+   * Returns null when unconfigured, on upstream failure, or on an empty reply.
+   */
+  async generateChat(input: LlmStreamInput): Promise<string | null> {
     if (!this.isConfigured()) {
       return null;
     }
@@ -96,10 +180,7 @@ export class AiLlmProvider {
               role: 'system',
               content: `${input.systemPrompt}\n${languageInstruction}`,
             },
-            {
-              role: 'user',
-              content: input.userPrompt,
-            },
+            ...input.messages,
           ],
           temperature: 0.3,
           maxTokens: input.maxTokens ?? 512,
@@ -107,23 +188,60 @@ export class AiLlmProvider {
         },
       });
 
-      const content = result.choices?.[0]?.message?.content;
-      const text =
-        typeof content === 'string'
-          ? content.trim()
-          : Array.isArray(content)
-            ? content
-                .map((part) =>
-                  part.type === 'text' && 'text' in part ? part.text : '',
-                )
-                .join('')
-                .trim()
-            : '';
-
+      const text = extractText(result.choices?.[0]?.message?.content).trim();
       return text.length > 0 ? text : null;
     } catch (error) {
       this.logger.warn(
         `OpenRouter request failed (${error instanceof Error ? error.message : 'unknown error'}); falling back to deterministic response`,
+      );
+      return null;
+    }
+  }
+
+  /**
+   * Asks the model for its next step given the available tools.
+   * Returns null when unconfigured or on upstream failure.
+   */
+  async completeWithTools(
+    input: LlmToolCompletionInput,
+  ): Promise<LlmToolCompletion | null> {
+    if (!this.isConfigured()) {
+      return null;
+    }
+
+    try {
+      const result = await this.getClient().chat.send({
+        chatRequest: {
+          model: settings.OPENROUTER_TEXT_MODEL,
+          messages: input.messages.map(toSdkMessage),
+          tools: input.tools.map((tool) => ({
+            type: 'function' as const,
+            function: {
+              name: tool.name,
+              description: tool.description,
+              parameters: tool.parameters,
+            },
+          })),
+          toolChoice: 'auto',
+          temperature: 0,
+          maxTokens: input.maxTokens ?? 1024,
+          stream: false,
+        },
+      });
+
+      const message = result.choices?.[0]?.message;
+      const content = extractText(message?.content).trim();
+      return {
+        content: content.length > 0 ? content : null,
+        toolCalls: (message?.toolCalls ?? []).map((call) => ({
+          id: call.id,
+          name: call.function.name,
+          arguments: call.function.arguments,
+        })),
+      };
+    } catch (error) {
+      this.logger.warn(
+        `OpenRouter tool completion failed (${error instanceof Error ? error.message : 'unknown error'})`,
       );
       return null;
     }
@@ -159,17 +277,7 @@ export class AiLlmProvider {
         },
       });
 
-      const content = result.choices?.[0]?.message?.content;
-      const rawTitle =
-        typeof content === 'string'
-          ? content
-          : Array.isArray(content)
-            ? content
-                .map((part) =>
-                  part.type === 'text' && 'text' in part ? part.text : '',
-                )
-                .join('')
-            : '';
+      const rawTitle = extractText(result.choices?.[0]?.message?.content);
 
       const cleaned = rawTitle
         .replace(/^["'`#\s]+|["'`.\s]+$/g, '')

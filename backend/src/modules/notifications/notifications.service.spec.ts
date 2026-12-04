@@ -13,7 +13,7 @@ describe('NotificationsService', () => {
       },
     } as unknown as PrismaService;
 
-    const service = new NotificationsService(prisma);
+    const service = new NotificationsService(prisma, { publish: vi.fn() });
     const result = await service.listForUser('u1', { page: 1, limit: 20 });
 
     expect(result.items).toHaveLength(1);
@@ -27,7 +27,7 @@ describe('NotificationsService', () => {
       },
     } as unknown as PrismaService;
 
-    const service = new NotificationsService(prisma);
+    const service = new NotificationsService(prisma, { publish: vi.fn() });
     await expect(service.markAsRead('u1', 'n-missing')).rejects.toBeInstanceOf(
       NotFoundException,
     );
@@ -45,7 +45,7 @@ describe('NotificationsService', () => {
       notification: { create },
     } as unknown as PrismaService;
 
-    const service = new NotificationsService(prisma);
+    const service = new NotificationsService(prisma, { publish: vi.fn() });
     const result = await service.notifyUser({
       userId: 'u1',
       type: NotificationType.DONOR_REQUEST_ALERT,
@@ -64,7 +64,7 @@ describe('NotificationsService', () => {
       },
     } as unknown as PrismaService;
 
-    const service = new NotificationsService(prisma);
+    const service = new NotificationsService(prisma, { publish: vi.fn() });
     const prefs = await service.getPreferences('u1');
 
     expect(prefs.requestAlerts).toBe(true);

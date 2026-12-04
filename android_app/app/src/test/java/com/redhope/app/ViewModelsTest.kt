@@ -137,6 +137,22 @@ class ViewModelsTest {
         private val _nearbyRequests = MutableStateFlow<List<BloodRequest>>(emptyList())
         override val nearbyRequests: StateFlow<List<BloodRequest>> = _nearbyRequests
 
+        val matched = MutableStateFlow<List<BloodRequest>>(emptyList())
+        override val matchedRequests: StateFlow<List<BloodRequest>> = matched
+
+        var loadedRequest: BloodRequest? = null
+        val donorResponseRefreshes = mutableListOf<String>()
+
+        override suspend fun refreshMatchedRequests(): Result<Unit> = Result.success(Unit)
+
+        override suspend fun loadRequest(requestId: String): Result<BloodRequest> =
+            loadedRequest?.let { Result.success(it) } ?: Result.failure(IllegalStateException("not found"))
+
+        override suspend fun refreshDonorResponses(requestId: String): Result<Unit> {
+            donorResponseRefreshes += requestId
+            return Result.success(Unit)
+        }
+
         override suspend fun refreshRequests(): Result<Unit> = Result.success(Unit)
 
         override suspend fun refreshNearbyRequests(bloodGroup: BloodGroup?, locationQuery: String): Result<Unit> =
@@ -263,6 +279,58 @@ class ViewModelsTest {
 
         assertTrue(succeeded)
         assertEquals(1, vm.requests.value.size)
+    }
+
+    @Test
+    fun `requestsViewModel opens a request from a notification that is in no loaded list`() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val repo = FakeRequestRepo()
+        repo.loadedRequest = BloodRequest(
+            id = "req-alert",
+            patientName = "Asha",
+            bloodGroup = BloodGroup.O_POSITIVE,
+            unitsNeeded = 2,
+            hospitalName = "SSKM",
+            address = "AJC Bose Rd",
+            city = "Kolkata",
+            state = "WB",
+            contactPhone = "9876543210",
+            urgency = RequestUrgency.CRITICAL,
+            notes = "",
+            status = RequestStatus.OPEN,
+            createdAtLabel = "Today"
+        )
+        val vm = RequestsViewModel(repo, dispatcher)
+
+        vm.openRequestDetail("req-alert")
+
+        assertEquals("req-alert", vm.selectedRequest.value?.id)
+        assertTrue(repo.donorResponseRefreshes.isEmpty())
+    }
+
+    @Test
+    fun `requestsViewModel refreshes donor responses when the requester opens their own request`() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val repo = FakeRequestRepo()
+        val vm = RequestsViewModel(repo, dispatcher)
+        val created = repo.createRequest(
+            CreateBloodRequestInput(
+                patientName = "Vikram",
+                bloodGroup = BloodGroup.B_POSITIVE,
+                unitsNeeded = 1,
+                hospitalName = "Apollo",
+                address = "123 Main St",
+                city = "Bengaluru",
+                state = "Karnataka",
+                contactPhone = "9876500000",
+                urgency = RequestUrgency.HIGH,
+                notes = ""
+            )
+        ).getOrThrow()
+
+        vm.openRequestDetail(created.id)
+
+        assertEquals(listOf(created.id), repo.donorResponseRefreshes)
     }
 
     @Test

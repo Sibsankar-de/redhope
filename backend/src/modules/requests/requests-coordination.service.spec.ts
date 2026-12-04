@@ -1,4 +1,4 @@
-import { ForbiddenException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
 import {
   BloodGroup,
@@ -6,13 +6,13 @@ import {
   DonorResponseStatus,
   NotificationType,
   OrganizationStaffRole,
-  RequestUrgency,
   UserRole,
   VerificationStatus,
 } from '../../generated/prisma/client.js';
 import type { PrismaService } from '../../prisma/prisma.service.js';
 import type { NotificationsService } from '../notifications/notifications.service.js';
 import type { OrganizationAccessService } from '../organizations/organization-access.service.js';
+import type { RequestDispatchService } from './dispatch/request-dispatch.service.js';
 import { RequestsCoordinationService } from './requests-coordination.service.js';
 
 describe('RequestsCoordinationService', () => {
@@ -31,72 +31,34 @@ describe('RequestsCoordinationService', () => {
     }),
   } as unknown as OrganizationAccessService;
 
-  it('distributes a request to verified orgs and suitable available donors', async () => {
-    const notifyUser = vi.fn().mockResolvedValue({ id: 'notif-1' });
-    const upsertDist = vi.fn().mockResolvedValue({});
-    const upsertDonorResp = vi.fn().mockResolvedValue({});
-
-    const prisma = {
-      bloodRequest: {
-        findUnique: vi.fn().mockResolvedValue({
-          id: 'req-1',
-          bloodGroup: BloodGroup.O_NEG,
-          unitsRequired: 2,
-          urgency: RequestUrgency.CRITICAL,
-          city: 'Kolkata',
-          state: 'WB',
-          latitude: 22.5726,
-          longitude: 88.3639,
-          targetOrganizationId: null,
-          status: BloodRequestStatus.OPEN,
-        }),
-      },
-      organization: {
-        findMany: vi.fn().mockResolvedValue([
-          {
-            id: 'org-1',
-            ownerId: 'owner-1',
-            name: 'City Blood Bank',
-            latitude: 22.58,
-            longitude: 88.37,
-          },
-        ]),
-      },
-      bloodRequestDistribution: { upsert: upsertDist },
-      donor: {
-        findMany: vi.fn().mockResolvedValue([
-          {
-            id: 'donor-1',
-            userId: 'u-donor',
-            city: 'Kolkata',
-            latitude: 22.575,
-            longitude: 88.365,
-          },
-        ]),
-      },
-      donorRequestResponse: { upsert: upsertDonorResp },
-    } as unknown as PrismaService;
-
+  it('delegates manual distribution to the dispatcher and rejects closed requests', async () => {
+    const dispatch = vi
+      .fn()
+      .mockResolvedValueOnce({ requestId: 'req-1', distributedOrgCount: 1, notifiedDonorCount: 3 })
+      .mockResolvedValueOnce(null);
     const service = new RequestsCoordinationService(
-      prisma,
-      { notifyUser } as unknown as NotificationsService,
+      {} as PrismaService,
+      { notifyUser: vi.fn() } as unknown as NotificationsService,
       orgAccess,
+      { dispatch } as unknown as RequestDispatchService,
     );
 
-    const result = await service.distributeRequest('req-1', {
-      notifyDonors: true,
-      radiusKm: 25,
+    await expect(
+      service.distributeRequest('req-1', { notifyDonors: true, radiusKm: 30, organizationIds: ['org-9'] }),
+    ).resolves.toMatchObject({ notifiedDonorCount: 3 });
+    expect(dispatch).toHaveBeenCalledWith('req-1', {
+      radiusKm: 30,
+      organizationIds: ['org-9'],
+      donorPolicy: 'ALWAYS',
     });
-
-    expect(result.distributedOrgCount).toBe(1);
-    expect(result.notifiedDonorCount).toBe(1);
-    expect(upsertDist).toHaveBeenCalledTimes(1);
-    expect(upsertDonorResp).toHaveBeenCalledTimes(1);
-    expect(notifyUser).toHaveBeenCalledTimes(2);
+    await expect(
+      service.distributeRequest('req-2', { notifyDonors: false, radiusKm: 25 }),
+    ).rejects.toBeInstanceOf(BadRequestException);
   });
 
-  it('records donor response and notifies the requester', async () => {
+  it('records donor response and notifies the requester and routed organizations', async () => {
     const notifyUser = vi.fn().mockResolvedValue({ id: 'notif-1' });
+    const notifyRoutedOrganizations = vi.fn();
     const prisma = {
       donor: {
         findUnique: vi.fn().mockResolvedValue({
@@ -124,6 +86,7 @@ describe('RequestsCoordinationService', () => {
       prisma,
       { notifyUser } as unknown as NotificationsService,
       orgAccess,
+      { notifyRoutedOrganizations } as unknown as RequestDispatchService,
     );
 
     const result = await service.donorRespondToRequest('u-donor', 'req-1', {
@@ -136,7 +99,12 @@ describe('RequestsCoordinationService', () => {
       expect.objectContaining({
         userId: 'u-req',
         type: NotificationType.DONOR_RESPONSE,
+        title: 'Donor Rohan Das can donate',
       }),
+    );
+    expect(notifyRoutedOrganizations).toHaveBeenCalledWith(
+      'req-1',
+      expect.objectContaining({ type: NotificationType.DONOR_RESPONSE }),
     );
   });
 
@@ -156,6 +124,7 @@ describe('RequestsCoordinationService', () => {
       prisma,
       { notifyUser: vi.fn() } as unknown as NotificationsService,
       orgAccess,
+      {} as RequestDispatchService,
     );
 
     await expect(

@@ -6,10 +6,8 @@ import {
 import { calculateDistanceKm } from '../../common/geo/haversine.js';
 import {
   AiAudience,
-  AiMessageRole,
   BloodRequestStatus,
   CampStatus,
-  Prisma,
   RequestUrgency,
   VerificationStatus,
 } from '../../generated/prisma/client.js';
@@ -24,20 +22,16 @@ import {
 import {
   buildJyotiSystemPrompt,
   buildOrganizedPromptContext,
-  type JyotiResponseMode,
 } from './domain/jyoti-prompts.js';
 import {
-  classifyUserIntent,
   extractBloodGroup,
   extractCity,
   extractRequestFields,
   formatBloodGroupLabel,
-  type UserAiIntent,
 } from './domain/nlp-extractor.js';
 import { AiLlmProvider } from './providers/ai-llm.provider.js';
 import type {
   CampRecommendationsQuery,
-  ChatDto,
   ConversationalCreateRequestDto,
   ExtractRequestDto,
   FaqQueryDto,
@@ -55,16 +49,8 @@ export class JyotiUserService {
     private readonly requestsService: RequestsService,
   ) {}
 
-  async answerFaq(
-    dto: FaqQueryDto,
-    options?: {
-      userProfileLines?: string[];
-      recentTurns?: Array<{ role: string; content: string }>;
-      mode?: JyotiResponseMode;
-    },
-  ) {
+  async answerFaq(dto: FaqQueryDto) {
     const language = dto.language ?? 'en';
-    const mode = options?.mode ?? 'text';
     const faq = matchFaq(dto.question);
     const nav = matchNavigation(dto.question);
 
@@ -85,15 +71,12 @@ export class JyotiUserService {
         : undefined;
 
     const llmReply = await this.llm.generateText({
-      systemPrompt: buildJyotiSystemPrompt(promptIntent, mode),
+      systemPrompt: buildJyotiSystemPrompt(promptIntent, 'text'),
       userPrompt: buildOrganizedPromptContext({
         question: dto.question,
-        userProfileLines: options?.userProfileLines,
         liveDataLines,
-        recentTurns: options?.recentTurns,
       }),
       language,
-      maxTokens: mode === 'voice' ? 180 : 512,
     });
 
     return {
@@ -111,104 +94,6 @@ export class JyotiUserService {
     return /^(hi|hello|hey|namaste|good morning|good afternoon|good evening|how are you|thanks|thank you)$/.test(
       clean,
     );
-  }
-
-  private async buildUserProfileLines(
-    userId: string,
-    query: string,
-    intent: UserAiIntent,
-    clientContext?: ChatDto['userContext'],
-  ): Promise<string[]> {
-    let dbUser: {
-      name: string;
-      age: number | null;
-      gender: string | null;
-      city: string | null;
-      district: string | null;
-      state: string | null;
-      donorProfile: { bloodGroup: string; isAvailable: boolean } | null;
-    } | null = null;
-    try {
-      dbUser =
-        (await this.prisma.user?.findUnique?.({
-          where: { id: userId },
-          select: {
-            name: true,
-            age: true,
-            gender: true,
-            city: true,
-            district: true,
-            state: true,
-            donorProfile: {
-              select: { bloodGroup: true, isAvailable: true },
-            },
-          },
-        })) ?? null;
-    } catch {
-      dbUser = null;
-    }
-
-    const name = clientContext?.name || dbUser?.name;
-    if (this.isSimpleGreeting(query)) {
-      return name ? [`Name: ${name}`] : [];
-    }
-
-    const lower = query.toLowerCase();
-    const needsLocation =
-      intent === 'BLOOD_SEARCH' ||
-      intent === 'ORG_DISCOVERY' ||
-      intent === 'CAMP_DISCOVERY' ||
-      intent === 'CREATE_REQUEST' ||
-      /\b(near|nearby|city|location|where|camp|bank|hospital|around)\b/.test(
-        lower,
-      );
-    const needsDonorStatus =
-      intent === 'GUIDANCE' ||
-      /\b(donat|eligib|cooldown|ready|when can i|my blood)\b/.test(lower);
-
-    const age = clientContext?.age ?? dbUser?.age;
-    const gender = clientContext?.gender ?? dbUser?.gender;
-    const bloodGroup =
-      clientContext?.bloodGroup ?? dbUser?.donorProfile?.bloodGroup;
-    const city = clientContext?.city || dbUser?.city;
-    const district = clientContext?.district || dbUser?.district;
-    const state = clientContext?.state || dbUser?.state;
-    const isDonorAvailable =
-      clientContext?.isDonorAvailable ?? dbUser?.donorProfile?.isAvailable;
-
-    return [
-      name ? `Name: ${name}` : null,
-      age ? `Age: ${age}` : null,
-      gender ? `Gender: ${gender}` : null,
-      bloodGroup && (needsDonorStatus || intent === 'BLOOD_SEARCH')
-        ? `Blood Group: ${bloodGroup}`
-        : null,
-      needsLocation && (city || district || state)
-        ? `Location: ${[city, district, state].filter(Boolean).join(', ')}`
-        : null,
-      needsDonorStatus && typeof isDonorAvailable === 'boolean'
-        ? `Donor Available: ${isDonorAvailable ? 'Yes' : 'No'}`
-        : null,
-      needsDonorStatus && typeof clientContext?.daysUntilEligible === 'number'
-        ? `Days Until Next Donation Eligibility: ${clientContext.daysUntilEligible}`
-        : null,
-    ].filter((part): part is string => Boolean(part));
-  }
-
-  private async getRecentConversationTurns(
-    conversationId: string,
-  ): Promise<Array<{ role: string; content: string }>> {
-    try {
-      const rows = await this.prisma.aiMessage?.findMany?.({
-        where: { conversationId },
-        orderBy: { createdAt: 'desc' },
-        take: 4,
-        select: { role: true, content: true },
-      });
-      return (rows ?? []).reverse();
-    } catch {
-      return [];
-    }
   }
 
   async naturalLanguageSearch(dto: NaturalSearchDto, userId?: string) {
@@ -759,219 +644,6 @@ export class JyotiUserService {
     };
   }
 
-  async chat(
-    userId: string,
-    dto: ChatDto,
-    options?: { mode?: JyotiResponseMode },
-  ) {
-    const language = dto.language ?? 'en';
-    const mode: JyotiResponseMode = options?.mode ?? 'text';
-    const conversation = await this.resolveOrCreateConversation(
-      userId,
-      dto.conversationId,
-      language,
-      dto.message,
-    );
-
-    const intent: UserAiIntent = classifyUserIntent(dto.message);
-    const recentTurns = await this.getRecentConversationTurns(conversation.id);
-    const userProfileLines = await this.buildUserProfileLines(
-      userId,
-      dto.message,
-      intent,
-      dto.userContext,
-    );
-
-    await this.prisma.aiMessage.create({
-      data: {
-        conversationId: conversation.id,
-        role: AiMessageRole.USER,
-        content: dto.message,
-        language,
-      },
-    });
-    let reply = '';
-    let navigationTarget: string | null = null;
-    let data: Record<string, unknown> | null = null;
-    let suggestions: string[] = [];
-    let liveDataLines: string[] = [];
-
-    if (intent === 'BLOOD_SEARCH' || intent === 'ORG_DISCOVERY') {
-      const searchRes = await this.naturalLanguageSearch(
-        {
-          query: dto.message,
-          target: intent === 'ORG_DISCOVERY' ? 'ORGANIZATION' : 'BLOOD',
-          language,
-          city: dto.city,
-          lat: dto.latitude,
-          lng: dto.longitude,
-          radiusKm: 25,
-          limit: 5,
-        },
-        userId,
-      );
-      reply = searchRes.summary;
-      liveDataLines = [
-        `Summary: ${searchRes.summary}`,
-        ...searchRes.results.bloodAvailability
-          .slice(0, 3)
-          .map(
-            (m) =>
-              `Blood Match: ${m.organization.name} (${m.organization.city}) - ${m.bloodGroup}, ${m.unitsAvailable} units`,
-          ),
-        ...searchRes.results.organizations
-          .slice(0, 3)
-          .map((o) => `Organization: ${o.name} (${o.city})`),
-      ];
-      navigationTarget = 'search';
-      data = searchRes as unknown as Record<string, unknown>;
-      suggestions = [
-        'Create an emergency request',
-        'Show upcoming donation camps',
-      ];
-    } else if (intent === 'CAMP_DISCOVERY') {
-      const campRes = await this.getRecommendedCamps(userId, {
-        city: dto.city,
-        lat: dto.latitude,
-        lng: dto.longitude,
-        radiusKm: 50,
-        limit: 5,
-        language,
-      });
-      reply =
-        campRes.recommendations.length > 0
-          ? `I found ${campRes.recommendations.length} recommended donation camp(s) for you. Top match: "${campRes.recommendations[0].title}" in ${campRes.recommendations[0].city}.`
-          : 'No upcoming donation camps matched your area right now. You can browse all camps in the Community tab.';
-      liveDataLines =
-        campRes.recommendations.length > 0
-          ? campRes.recommendations
-              .slice(0, 3)
-              .map(
-                (c) =>
-                  `Camp: ${c.title} in ${c.city} on ${new Date(c.startTime).toDateString()}`,
-              )
-          : ['No upcoming donation camps matched the current area.'];
-      navigationTarget = 'community';
-      data = campRes as unknown as Record<string, unknown>;
-      suggestions = ['Check my donor eligibility', 'Search for blood'];
-    } else if (intent === 'CREATE_REQUEST') {
-      const extracted = await this.extractRequestDetails(userId, {
-        text: dto.message,
-        language,
-      });
-      reply = extracted.followUpPrompt;
-      liveDataLines = [
-        `Ready to submit: ${extracted.readyToSubmit}`,
-        `Missing fields: ${extracted.missingFields.join(', ') || 'None'}`,
-        `Follow-up: ${extracted.followUpPrompt}`,
-      ];
-      navigationTarget = 'create_request';
-      data = extracted as unknown as Record<string, unknown>;
-      suggestions = extracted.readyToSubmit
-        ? ['Confirm and submit request']
-        : ['Provide patient name, blood group, hospital, and phone'];
-    } else if (intent === 'NAVIGATION') {
-      const nav = matchNavigation(dto.message);
-      reply = nav
-        ? `${nav.label}: ${nav.description}`
-        : 'You can explore Search for blood availability, Create Request for emergencies, Community for camps, and Donor Hub for your donor profile.';
-      liveDataLines = [reply];
-      navigationTarget = nav?.target ?? null;
-      suggestions = ['Find O+ blood', 'How often can I donate?'];
-    } else if (intent === 'GUIDANCE') {
-      const guidance = await this.getUserGuidance(userId, language);
-      reply =
-        guidance.tips.length > 0
-          ? guidance.tips.join(' ')
-          : guidance.greeting;
-      liveDataLines = [
-        `Eligibility: ${guidance.donorEligibility.isEligibleToDonate ? 'Eligible now' : `${guidance.donorEligibility.daysUntilEligible} days remaining`}`,
-        ...guidance.tips.slice(0, 3),
-      ];
-      data = guidance as unknown as Record<string, unknown>;
-      suggestions = ['Find nearby camps', 'Check blood donation FAQ'];
-    } else {
-      const faq = await this.answerFaq(
-        { question: dto.message, language },
-        { userProfileLines, recentTurns, mode },
-      );
-      reply = faq.answer;
-      navigationTarget = faq.navigationTarget;
-      suggestions = [
-        'Find blood availability near me',
-        'Who is eligible to donate?',
-        'Create an emergency blood request',
-      ];
-    }
-
-    if (mode === 'voice' && intent !== 'FAQ' && intent !== 'GENERAL') {
-      const voiceLlmReply = await this.llm.generateText({
-        systemPrompt: buildJyotiSystemPrompt(intent, 'voice'),
-        userPrompt: buildOrganizedPromptContext({
-          question: dto.message,
-          userProfileLines,
-          liveDataLines,
-          recentTurns,
-        }),
-        language,
-        maxTokens: 180,
-      });
-      if (voiceLlmReply) {
-        reply = voiceLlmReply;
-      }
-    }
-
-    const assistantMsg = await this.prisma.aiMessage.create({
-      data: {
-        conversationId: conversation.id,
-        role: AiMessageRole.ASSISTANT,
-        content: reply,
-        intent,
-        language,
-        metadata: (data ?? undefined) as Prisma.InputJsonValue | undefined,
-      },
-    });
-
-    await this.prisma.aiConversation.update({
-      where: { id: conversation.id },
-      data: { updatedAt: new Date(), language },
-    });
-
-    return {
-      conversationId: conversation.id,
-      messageId: assistantMsg.id,
-      reply,
-      intent,
-      language,
-      navigationTarget,
-      suggestions,
-      data,
-      disclaimer: getDisclaimer(language),
-    };
-  }
-
-  async voiceChat(userId: string, dto: ChatDto) {
-    const chatResult = await this.chat(userId, dto, { mode: 'voice' });
-    const speech = await this.llm.generateSpeech(
-      chatResult.reply,
-      dto.language,
-    );
-    return {
-      ...chatResult,
-      audioBase64: speech?.audioBase64 ?? null,
-      audioMimeType: speech?.mimeType ?? null,
-    };
-  }
-
-  async voiceChatStream(userId: string, dto: ChatDto) {
-    const chatResult = await this.chat(userId, dto, { mode: 'voice' });
-    const audioResponse = await this.llm.streamSpeechResponse(
-      chatResult.reply,
-      dto.language,
-    );
-    return { chatResult, audioResponse };
-  }
-
   async listConversations(userId: string, query: ListConversationsQuery) {
     const skip = (query.page - 1) * query.limit;
     const [items, total] = await Promise.all([
@@ -1032,37 +704,6 @@ export class JyotiUserService {
 
     await this.prisma.aiConversation.delete({ where: { id: conversationId } });
     return { deleted: true, id: conversationId };
-  }
-
-  private async resolveOrCreateConversation(
-    userId: string,
-    conversationId: string | undefined,
-    language: string,
-    firstMessage: string,
-  ) {
-    if (conversationId) {
-      const existing = await this.prisma.aiConversation.findUnique({
-        where: { id: conversationId },
-      });
-      if (!existing) {
-        throw new NotFoundException('AI conversation not found');
-      }
-      if (existing.userId !== userId) {
-        throw new ForbiddenException(
-          'You do not have access to this conversation',
-        );
-      }
-      return existing;
-    }
-
-    return this.prisma.aiConversation.create({
-      data: {
-        userId,
-        audience: AiAudience.USER,
-        language,
-        title: firstMessage.slice(0, 80),
-      },
-    });
   }
 }
 

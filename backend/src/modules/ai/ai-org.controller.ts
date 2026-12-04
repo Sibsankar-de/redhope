@@ -13,6 +13,8 @@ import { CurrentUser, Roles } from '../../common/auth/auth.decorators.js';
 import type { AuthenticatedUser } from '../../common/auth/auth.types.js';
 import { idParamSchema } from '../../common/schemas/common.schemas.js';
 import { UserRole } from '../../generated/prisma/client.js';
+import { JyotiOrgAgentService } from './jyoti-org-agent.service.js';
+import { openSseStream, runSseStream } from './sse-response.js';
 import { JyotiOrgService } from './jyoti-org.service.js';
 import {
   languageSchema,
@@ -27,7 +29,10 @@ import {
 @Roles(UserRole.ORGANIZATION)
 @Controller('api/v1/ai/organization')
 export class AiOrgController {
-  constructor(private readonly jyotiOrgService: JyotiOrgService) {}
+  constructor(
+    private readonly jyotiOrgService: JyotiOrgService,
+    private readonly jyotiOrgAgent: JyotiOrgAgentService,
+  ) {}
 
   @Post('chat')
   async streamChat(
@@ -35,43 +40,12 @@ export class AiOrgController {
     @Body({ schema: orgChatSchema }) dto: OrgChatDto,
     @Res() res: Response,
   ) {
-    const room = await this.jyotiOrgService.prepareChatRoom(user.id, dto);
-
-    res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
-    res.setHeader('Cache-Control', 'no-cache, no-transform');
-    res.setHeader('Connection', 'keep-alive');
-    res.setHeader('X-Accel-Buffering', 'no');
-    res.flushHeaders();
-
-    const emit = (event: string, data: unknown) => {
-      if (res.writableEnded) return;
-      res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
-    };
-
-    emit('room', {
-      conversationId: room.conversationId,
-      title: room.title,
-    });
-
-    try {
-      await this.jyotiOrgService.streamChatResponse(
-        user.id,
-        room,
-        dto.message,
-        emit,
-      );
-    } catch (error) {
-      emit('error', {
-        message:
-          error instanceof Error
-            ? error.message
-            : 'Unable to stream response.',
-      });
-    } finally {
-      if (!res.writableEnded) {
-        res.end();
-      }
-    }
+    const room = await this.jyotiOrgAgent.openRoom(user, dto);
+    const emit = openSseStream(res);
+    emit('room', { conversationId: room.id, title: room.title });
+    await runSseStream(res, emit, () =>
+      this.jyotiOrgAgent.streamReply(room, dto.message, emit),
+    );
   }
 
   @Get('conversations')

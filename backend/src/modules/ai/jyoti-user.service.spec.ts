@@ -212,24 +212,4 @@ describe('JyotiUserService', () => {
     expect(res.recommendations[0]?.id).toBe('camp-kol');
     expect(res.recommendations[0]?.recommendationReason).toContain('Kolkata');
   });
-
-  it('persists multi-turn chat messages in AiConversation', async () => {
-    const { service, mocks } = createMocks();
-    mocks.convCreate.mockResolvedValue({
-      id: 'conv-1',
-      userId: 'user-1',
-    });
-    mocks.msgCreate.mockResolvedValue({ id: 'msg-2' });
-    mocks.convUpdate.mockResolvedValue({ id: 'conv-1' });
-
-    const res = await service.chat('user-1', {
-      message: 'How often can I donate blood?',
-      language: 'en',
-    });
-
-    expect(res.conversationId).toBe('conv-1');
-    expect(res.intent).toBe('FAQ');
-    expect(res.reply).toContain('90 days');
-    expect(mocks.msgCreate).toHaveBeenCalledTimes(2);
-  });
 });

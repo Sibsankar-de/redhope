@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { NotificationType } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { PushGateway } from './push/push-gateway.js';
 import type {
   ListNotificationsQuery,
   UpdateNotificationPreferencesDto,
@@ -42,8 +43,12 @@ const DEFAULT_PREFERENCES = {
 
 @Injectable()
 export class NotificationsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly push: PushGateway,
+  ) {}
 
+  /** Stores the notification (unless the user opted out) and pushes it to their devices. */
   async notifyUser(input: CreateNotificationInput) {
     const preferenceKey = PREFERENCE_FIELD_BY_TYPE[input.type];
     if (preferenceKey && this.prisma.notificationPreference) {
@@ -55,7 +60,7 @@ export class NotificationsService {
       }
     }
 
-    return this.prisma.notification.create({
+    const notification = await this.prisma.notification.create({
       data: {
         userId: input.userId,
         type: input.type,
@@ -64,6 +69,16 @@ export class NotificationsService {
         referenceId: input.referenceId,
       },
     });
+
+    this.push.publish(notification.userId, {
+      id: notification.id,
+      type: notification.type,
+      title: notification.title,
+      message: notification.message,
+      referenceId: notification.referenceId,
+      createdAt: notification.createdAt,
+    });
+    return notification;
   }
 
   async getPreferences(userId: string) {

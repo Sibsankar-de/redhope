@@ -67,13 +67,31 @@ export class InventoryService {
       throw new NotFoundException('Organization profile not found');
     }
 
+    return this.updateOrganizationInventory(
+      organization.id,
+      ownerId,
+      bloodGroup,
+      dto,
+    );
+  }
+
+  /**
+   * Updates one blood group's stock for an organization the caller has already
+   * authorized `actorId` to manage, recording an audit history entry.
+   */
+  async updateOrganizationInventory(
+    organizationId: string,
+    actorId: string,
+    bloodGroup: BloodGroup,
+    dto: UpdateInventoryDto,
+  ) {
     const nextStatus = resolveAvailabilityStatus(dto.unitsAvailable, dto.status);
 
     return this.prisma.$transaction(async (tx) => {
       const existing = await tx.bloodInventory.findUnique({
         where: {
           organizationId_bloodGroup: {
-            organizationId: organization.id,
+            organizationId,
             bloodGroup,
           },
         },
@@ -86,12 +104,12 @@ export class InventoryService {
       const updated = await tx.bloodInventory.upsert({
         where: {
           organizationId_bloodGroup: {
-            organizationId: organization.id,
+            organizationId,
             bloodGroup,
           },
         },
         create: {
-          organizationId: organization.id,
+          organizationId,
           bloodGroup,
           unitsAvailable: dto.unitsAvailable,
           status: nextStatus,
@@ -106,7 +124,7 @@ export class InventoryService {
 
       await tx.inventoryHistory.create({
         data: {
-          organizationId: organization.id,
+          organizationId,
           bloodGroup,
           previousUnits,
           newUnits: dto.unitsAvailable,
@@ -114,7 +132,7 @@ export class InventoryService {
           previousStatus,
           newStatus: nextStatus,
           reason: dto.reason,
-          updatedById: ownerId,
+          updatedById: actorId,
         },
       });
 

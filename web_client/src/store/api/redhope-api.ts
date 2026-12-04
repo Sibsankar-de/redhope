@@ -13,6 +13,7 @@ export const redhopeApi = createApi({
     "Donors",
     "Donations",
     "Requests",
+    "DonorResponses",
     "Camps",
     "Campaigns",
     "Staff",

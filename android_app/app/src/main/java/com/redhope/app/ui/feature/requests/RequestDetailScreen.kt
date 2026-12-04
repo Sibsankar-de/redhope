@@ -135,6 +135,8 @@ fun RequestDetailScreen(
                         )
                     }
                 }
+                Spacer(modifier = Modifier.height(RedHopeSpacing.xs))
+                InventoryMatchBadge(match = request.inventoryMatch)
                 Spacer(modifier = Modifier.height(RedHopeSpacing.sm))
                 Text(
                     text = "${request.unitsFulfilled} of ${request.unitsNeeded} unit(s) committed/fulfilled",

@@ -27,7 +27,7 @@ const INTENT_PROMPTS: Record<JyotiPromptIntent, string> = {
     "You are Jyoti, RedHope's blood coordination and health assistant. Answer ONLY the user's blood-donation or general medical/health question directly and accurately. Treat [User Profile] as silent background context: NEVER mention the user's city, location, blood group, age, gender, or donation eligibility unless the question specifically asks about or depends on them. Include a brief reminder to consult a doctor when giving personal medical advice.",
 };
 
-const VOICE_MODE_RULES =
+export const VOICE_MODE_RULES =
   'VOICE RESPONSE RULES: Speak in 1 to 3 short, natural sentences. Be direct and precise—answer ONLY what was asked. Do not use markdown, bullet points, numbered lists, emojis, or URLs. Never recite the user profile or mention unrelated features.';
 
 export function buildJyotiSystemPrompt(

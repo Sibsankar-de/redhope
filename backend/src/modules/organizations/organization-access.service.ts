@@ -83,6 +83,55 @@ export interface ResolvedOrganizationAccess {
 export class OrganizationAccessService {
   constructor(private readonly prisma: PrismaService) {}
 
+  /**
+   * Users who act for each organization with `permission`: the owner plus
+   * active staff whose role grants it. Organizations with none map to `[]`.
+   */
+  async listMembersWithPermission(
+    organizationIds: readonly string[],
+    permission: OrgPermission,
+  ): Promise<Map<string, string[]>> {
+    const members = new Map<string, string[]>(
+      organizationIds.map((id) => [id, []]),
+    );
+    if (organizationIds.length === 0) {
+      return members;
+    }
+
+    const rolesWithPermission = (
+      Object.entries(STAFF_ROLE_PERMISSIONS) as Array<
+        [OrganizationStaffRole, readonly OrgPermission[]]
+      >
+    )
+      .filter(([, permissions]) => permissions.includes(permission))
+      .map(([role]) => role);
+
+    const [organizations, staff] = await Promise.all([
+      this.prisma.organization.findMany({
+        where: { id: { in: [...organizationIds] } },
+        select: { id: true, ownerId: true },
+      }),
+      this.prisma.organizationStaff.findMany({
+        where: {
+          organizationId: { in: [...organizationIds] },
+          isActive: true,
+          role: { in: rolesWithPermission },
+          user: { isActive: true },
+        },
+        select: { organizationId: true, userId: true },
+      }),
+    ]);
+
+    for (const org of organizations) {
+      members.get(org.id)!.push(org.ownerId);
+    }
+    for (const member of staff) {
+      const list = members.get(member.organizationId)!;
+      if (!list.includes(member.userId)) list.push(member.userId);
+    }
+    return members;
+  }
+
   async resolveForUser(
     userId: string,
     requiredPermission?: OrgPermission,

@@ -3,6 +3,11 @@ package com.redhope.app.data.remote
 import com.redhope.app.data.local.TokenStore
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -21,6 +26,8 @@ class ApiException(
     override val message: String
 ) : Exception(message)
 
+private const val STREAM_READ_TIMEOUT_SECONDS = 60L
+
 class ApiClient(
     private val baseUrl: String,
     private val tokenStore: TokenStore,
@@ -37,6 +44,44 @@ class ApiClient(
     }
 
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
+
+    /** The server sends a heartbeat every 25s, so a minute of silence means the stream is dead. */
+    private val streamingClient: OkHttpClient by lazy {
+        client.newBuilder().readTimeout(STREAM_READ_TIMEOUT_SECONDS, TimeUnit.SECONDS).build()
+    }
+
+    /**
+     * Opens a server-sent event stream (a POST when [bodyJson] is given). The
+     * flow completes when the server ends the stream and fails with
+     * [IOException] when the connection drops.
+     */
+    fun eventStream(path: String, bodyJson: String? = null): Flow<ServerSentEvent> = flow {
+        val url = "${baseUrl.trimEnd('/')}/${path.trimStart('/')}"
+        val builder = Request.Builder().url(url).header("Accept", "text/event-stream")
+        if (bodyJson != null) {
+            builder.post(bodyJson.toRequestBody(jsonMediaType))
+        }
+        tokenStore.getToken()?.let { token ->
+            builder.addHeader("Authorization", "Bearer $token")
+        }
+        val call = streamingClient.newCall(builder.build())
+        currentCoroutineContext()[Job]?.invokeOnCompletion { call.cancel() }
+
+        call.execute().use { response ->
+            if (!response.isSuccessful) {
+                throw ApiException(
+                    statusCode = response.code,
+                    message = extractErrorMessage(response.body?.string().orEmpty(), response.code)
+                )
+            }
+            val source = response.body?.source() ?: return@use
+            val parser = ServerSentEventParser()
+            while (true) {
+                val line = source.readUtf8Line() ?: break
+                parser.feed(line)?.let { emit(it) }
+            }
+        }
+    }.flowOn(ioDispatcher)
 
     suspend fun get(path: String): String = execute("GET", path, null)
 

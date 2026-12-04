@@ -30,6 +30,8 @@ describe('settings', () => {
       OPENROUTER_TEXT_MODEL: 'openrouter/free',
       OPENROUTER_TTS_MODEL: 'fish-audio/s2.1-pro-free:free',
       AI_TIMEOUT_MS: 15000,
+      TWILIO_AUTH_TOKEN: '',
+      PUBLIC_BASE_URL: '',
     });
   });
 

@@ -11,10 +11,17 @@ import {
 import type { Response } from 'express';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import { CurrentUser, Public } from '../../common/auth/auth.decorators.js';
+import {
+  CurrentUser,
+  Public,
+  Roles,
+} from '../../common/auth/auth.decorators.js';
 import type { AuthenticatedUser } from '../../common/auth/auth.types.js';
 import { idParamSchema } from '../../common/schemas/common.schemas.js';
+import { UserRole } from '../../generated/prisma/client.js';
+import { JyotiUserAgentService } from './jyoti-user-agent.service.js';
 import { JyotiUserService } from './jyoti-user.service.js';
+import { openSseStream, runSseStream } from './sse-response.js';
 import {
   campRecommendationsQuerySchema,
   chatSchema,
@@ -35,7 +42,10 @@ import {
 
 @Controller('api/v1/ai')
 export class AiController {
-  constructor(private readonly jyotiUserService: JyotiUserService) {}
+  constructor(
+    private readonly jyotiUserService: JyotiUserService,
+    private readonly jyotiUserAgent: JyotiUserAgentService,
+  ) {}
 
   @Public()
   @Post('faq')
@@ -43,22 +53,41 @@ export class AiController {
     return this.jyotiUserService.answerFaq(dto);
   }
 
+  @Roles(UserRole.USER)
   @Post('chat')
   chat(
     @CurrentUser() user: AuthenticatedUser,
     @Body({ schema: chatSchema }) dto: ChatDto,
   ) {
-    return this.jyotiUserService.chat(user.id, dto);
+    return this.jyotiUserAgent.chat(user, dto);
   }
 
+  /** Server-sent events: `room`, then `action` / `delta` events, then `done` or `error`. */
+  @Roles(UserRole.USER)
+  @Post('chat/stream')
+  async chatStream(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body({ schema: chatSchema }) dto: ChatDto,
+    @Res() res: Response,
+  ) {
+    const room = await this.jyotiUserAgent.openRoom(user, dto);
+    const emit = openSseStream(res);
+    emit('room', { conversationId: room.id, title: room.title });
+    await runSseStream(res, emit, () =>
+      this.jyotiUserAgent.streamReply(room, user, dto, emit),
+    );
+  }
+
+  @Roles(UserRole.USER)
   @Post('voice-chat')
   voiceChat(
     @CurrentUser() user: AuthenticatedUser,
     @Body({ schema: chatSchema }) dto: ChatDto,
   ) {
-    return this.jyotiUserService.voiceChat(user.id, dto);
+    return this.jyotiUserAgent.voiceChat(user, dto);
   }
 
+  @Roles(UserRole.USER)
   @Post('voice-chat/stream')
   async voiceChatStream(
     @CurrentUser() user: AuthenticatedUser,
@@ -66,7 +95,7 @@ export class AiController {
     @Res() res: Response,
   ) {
     const { chatResult, audioResponse } =
-      await this.jyotiUserService.voiceChatStream(user.id, dto);
+      await this.jyotiUserAgent.voiceChatStream(user, dto);
 
     res.setHeader('X-Conversation-Id', chatResult.conversationId);
     res.setHeader('X-Message-Id', chatResult.messageId);
@@ -74,9 +103,7 @@ export class AiController {
       'X-Reply-Text',
       Buffer.from(chatResult.reply, 'utf8').toString('base64'),
     );
-    if (chatResult.intent) {
-      res.setHeader('X-Intent', chatResult.intent);
-    }
+    res.setHeader('X-Intent', chatResult.intent);
     if (chatResult.navigationTarget) {
       res.setHeader('X-Navigation-Target', chatResult.navigationTarget);
     }

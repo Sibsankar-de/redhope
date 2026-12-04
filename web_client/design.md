@@ -92,6 +92,11 @@ RedHope's interface is modeled after modern medical SaaS and blood-bank coordina
   - **Zone A (KPI Row):** 4-column grid of flat metric cards with icon accents and `tabular-nums` values.
   - **Zone B (Blood Group Matrix):** 8-column responsive grid (`A+` through `O-`) with clear unit counts and zero-ambiguity `AvailabilityBadge` pills.
   - **Zone C (Live Operations):** 2-column split for Open Blood Requests and Recent Inventory Activity, followed by the Jyoti AI operational brief.
+- **Blood Requests (`/requests`):**
+  - A segmented `Button` pair (`secondary` for the active option, `ghost` otherwise, `aria-pressed`) switches scope between **Routed to us** (default) and **All requests**.
+  - Request cards show `InventoryMatchBadge` beside urgency and status. Routed cards add a hairline-separated mono row: `RoutingStatusBadge`, the organization's compatible stock, and donor alert/acceptance counts.
+  - The side column stacks Response Desk → `DonorResponsesPanel` (accepted donors first; phone shown only once a donor agrees) → coordination panel.
+  - Status pills follow the existing semantic mapping: `ok` = stock available / donor can donate, `warn` = partial stock, `critical` = no stock / declined, `info` = new or alerted.
 
 ---
 

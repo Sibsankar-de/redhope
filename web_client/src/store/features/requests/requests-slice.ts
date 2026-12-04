@@ -2,14 +2,20 @@ import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import type {
   BloodRequest,
   BloodRequestResponse,
+  DonorResponse,
   PaginatedResponse,
   ResponseStatus,
+  RoutedRequest,
 } from "@/domain/types";
 import { redhopeApi } from "@/store/api/redhope-api";
 
 export type RequestSortMode = "priority" | "units_remaining" | "newest";
 
+/** `routed`: requests the platform sent to this organization; `all`: every request. */
+export type RequestScope = "routed" | "all";
+
 export interface RequestsUiState {
+  scope: RequestScope;
   statusFilter: string;
   urgencyFilter: string;
   groupFilter: string;
@@ -19,6 +25,7 @@ export interface RequestsUiState {
 }
 
 const initialState: RequestsUiState = {
+  scope: "routed",
   statusFilter: "OPEN",
   urgencyFilter: "ALL",
   groupFilter: "ALL",
@@ -31,6 +38,9 @@ export const requestsSlice = createSlice({
   name: "requests",
   initialState,
   reducers: {
+    setScope(state, action: PayloadAction<RequestScope>) {
+      state.scope = action.payload;
+    },
     setStatusFilter(state, action: PayloadAction<string>) {
       state.statusFilter = action.payload;
     },
@@ -53,6 +63,7 @@ export const requestsSlice = createSlice({
 });
 
 export const {
+  setScope,
   setStatusFilter,
   setUrgencyFilter,
   setGroupFilter,
@@ -73,6 +84,18 @@ export const requestsApi = redhopeApi.injectEndpoints({
         return { url: `/api/v1/requests?${qs}` };
       },
       providesTags: ["Requests"],
+    }),
+    listRoutedRequests: builder.query<PaginatedResponse<RoutedRequest>, void>({
+      query: () => ({ url: "/api/v1/requests/routed?limit=100" }),
+      providesTags: ["Requests"],
+    }),
+    listDonorResponses: builder.query<DonorResponse[], string>({
+      query: (requestId) => ({
+        url: `/api/v1/requests/${requestId}/donor-responses`,
+      }),
+      providesTags: (_result, _error, requestId) => [
+        { type: "DonorResponses", id: requestId },
+      ],
     }),
     respondToRequest: builder.mutation<
       BloodRequestResponse,
@@ -97,6 +120,11 @@ export const requestsApi = redhopeApi.injectEndpoints({
   }),
 });
 
-export const { useListRequestsQuery, useRespondToRequestMutation } = requestsApi;
+export const {
+  useListRequestsQuery,
+  useListRoutedRequestsQuery,
+  useListDonorResponsesQuery,
+  useRespondToRequestMutation,
+} = requestsApi;
 
 export default requestsSlice.reducer;

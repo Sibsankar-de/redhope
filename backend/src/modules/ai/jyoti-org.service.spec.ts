@@ -28,7 +28,6 @@ describe('JyotiOrgService', () => {
       convUpdate: vi.fn(),
       convDelete: vi.fn(),
       msgCreate: vi.fn(),
-      generateTitle: vi.fn().mockResolvedValue('O+ Stock Check'),
     };
 
     const prisma = {
@@ -66,8 +65,6 @@ describe('JyotiOrgService', () => {
     const llm = {
       isConfigured: vi.fn().mockReturnValue(false),
       generateText: vi.fn().mockResolvedValue(null),
-      generateTitle: mocks.generateTitle,
-      streamText: vi.fn().mockImplementation(async function* () {}),
     } as unknown as AiLlmProvider;
 
     const service = new JyotiOrgService(prisma, orgAccess, llm);
@@ -191,39 +188,6 @@ describe('JyotiOrgService', () => {
     expect(res.answer).toContain('20 unit(s)');
   });
 
-  it('generates an LLM title only for new chat rooms and skips it for existing rooms', async () => {
-    const { service, mocks } = createMocks();
-    mocks.convCreate.mockResolvedValue({
-      id: 'room-new',
-      title: 'O+ Stock Check',
-    });
-
-    const newRoom = await service.prepareChatRoom('owner-1', {
-      message: 'Check O+ stock',
-    });
-
-    expect(mocks.generateTitle).toHaveBeenCalledTimes(1);
-    expect(newRoom.conversationId).toBe('room-new');
-    expect(newRoom.title).toBe('O+ Stock Check');
-
-    mocks.convFindFirst.mockResolvedValue({
-      id: 'room-existing',
-      title: 'Existing Room',
-      messages: [{ role: 'USER', content: 'Previous question' }],
-    });
-
-    const existingRoom = await service.prepareChatRoom('owner-1', {
-      conversationId: 'room-existing',
-      message: 'Follow up question',
-    });
-
-    expect(mocks.generateTitle).toHaveBeenCalledTimes(1);
-    expect(existingRoom.conversationId).toBe('room-existing');
-    expect(existingRoom.history).toEqual([
-      { role: 'user', content: 'Previous question' },
-    ]);
-  });
-
   it('lists organization chat rooms', async () => {
     const { service, mocks } = createMocks();
     const now = new Date();
@@ -250,50 +214,5 @@ describe('JyotiOrgService', () => {
       title: 'Shortage Alert',
       messageCount: 4,
     });
-  });
-
-  it('persists error reply and emits error event when LLM stream fails', async () => {
-    const { service, mocks } = createMocks();
-    mocks.requestFindMany.mockResolvedValue([]);
-    mocks.donationFindMany.mockResolvedValue([]);
-    mocks.campFindMany.mockResolvedValue([]);
-    mocks.msgCreate
-      .mockResolvedValueOnce({ id: 'user-msg-1' })
-      .mockResolvedValueOnce({ id: 'err-msg-1' });
-    mocks.convUpdate.mockResolvedValue({ id: 'room-1' });
-
-    const emitted: Array<{ event: string; data: unknown }> = [];
-    await service.streamChatResponse(
-      'owner-1',
-      {
-        conversationId: 'room-1',
-        title: 'Test Room',
-        language: 'en',
-        organizationName: 'Hope Blood Bank',
-        history: [],
-      },
-      'Hello',
-      (event, data) => emitted.push({ event, data }),
-    );
-
-    expect(mocks.msgCreate).toHaveBeenLastCalledWith({
-      data: expect.objectContaining({
-        conversationId: 'room-1',
-        content: 'Something went wrong. Try again.',
-        metadata: expect.objectContaining({ isError: true }),
-      }),
-    });
-    expect(emitted).toEqual([
-      {
-        event: 'error',
-        data: {
-          messageId: 'err-msg-1',
-          conversationId: 'room-1',
-          title: 'Test Room',
-          isError: true,
-          message: 'Something went wrong. Try again.',
-        },
-      },
-    ]);
   });
 });

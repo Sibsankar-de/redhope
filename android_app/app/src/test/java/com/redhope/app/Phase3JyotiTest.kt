@@ -18,6 +18,8 @@ import com.redhope.app.domain.model.DonorEligibilityStatus
 import com.redhope.app.domain.model.DonorRegistration
 import com.redhope.app.domain.model.DonorResponseStatus
 import com.redhope.app.domain.model.DonorStats
+import com.redhope.app.domain.model.JyotiActionStatus
+import com.redhope.app.domain.model.JyotiAgentAction
 import com.redhope.app.domain.model.JyotiIntent
 import com.redhope.app.domain.model.JyotiLanguage
 import com.redhope.app.domain.model.JyotiNavigationTarget
@@ -170,42 +172,37 @@ class Phase3JyotiTest {
     }
 
     @Test
-    fun `remote jyoti repository connects to backend chat endpoint and preserves conversationId`() = runTest {
+    fun `remote jyoti repository streams actions and reply text and preserves conversationId`() = runTest {
+        fun sse(vararg events: Pair<String, String>) = events.joinToString("") { (name, data) ->
+            "event: $name\ndata: $data\n\n"
+        }
         val server = MockWebServer()
         server.enqueue(
             MockResponse()
-                .setResponseCode(201)
+                .setHeader("Content-Type", "text/event-stream")
                 .setBody(
-                    """
-                    {
-                      "conversationId": "conv-123",
-                      "messageId": "msg-1",
-                      "reply": "Found 2 blood banks in Bengaluru with O- stock.",
-                      "intent": "BLOOD_SEARCH",
-                      "language": "en",
-                      "navigationTarget": "search",
-                      "suggestions": ["Create an emergency request"],
-                      "disclaimer": "Jyoti is an assistant."
-                    }
-                    """.trimIndent()
+                    sse(
+                        "room" to """{"conversationId":"conv-123","title":"Find O-"}""",
+                        "action" to """{"id":"c1","label":"Finding O- blood banks in Bengaluru","status":"running"}""",
+                        "action" to """{"id":"c1","label":"Finding O- blood banks in Bengaluru","status":"done"}""",
+                        "delta" to """{"text":"Found 2 blood banks "}""",
+                        "delta" to """{"text":"in Bengaluru with O- stock."}""",
+                        "done" to """{"conversationId":"conv-123","messageId":"msg-1","intent":"BLOOD_SEARCH",""" +
+                            """"navigationTarget":"search","suggestions":[],"awaitingConfirmation":false,""" +
+                            """"disclaimer":"Jyoti is an assistant."}"""
+                    )
                 )
         )
         server.enqueue(
             MockResponse()
-                .setResponseCode(201)
+                .setHeader("Content-Type", "text/event-stream")
                 .setBody(
-                    """
-                    {
-                      "conversationId": "conv-123",
-                      "messageId": "msg-2",
-                      "reply": "Showing nearby camps in Bengaluru.",
-                      "intent": "CAMP_DISCOVERY",
-                      "language": "en",
-                      "navigationTarget": "community",
-                      "suggestions": [],
-                      "disclaimer": "Jyoti is an assistant."
-                    }
-                    """.trimIndent()
+                    sse(
+                        "room" to """{"conversationId":"conv-123","title":"Find O-"}""",
+                        "delta" to """{"text":"Showing nearby camps in Bengaluru."}""",
+                        "done" to """{"conversationId":"conv-123","messageId":"msg-2","intent":"CAMP_DISCOVERY",""" +
+                            """"navigationTarget":"community"}"""
+                    )
                 )
         )
         server.start()
@@ -227,11 +224,19 @@ class Phase3JyotiTest {
             assertEquals("msg-1", firstMsg.id)
             assertEquals("Found 2 blood banks in Bengaluru with O- stock.", firstMsg.text)
             assertEquals(JyotiIntent.BLOOD_SEARCH, firstMsg.intent)
+            assertEquals(
+                listOf(JyotiAgentAction("c1", "Finding O- blood banks in Bengaluru", JyotiActionStatus.DONE)),
+                firstMsg.agentActions
+            )
+            assertTrue(!firstMsg.isStreaming)
+            assertTrue((firstMsg.actionsDurationMillis ?: -1) >= 0)
             assertTrue(firstMsg.isDisclaimerVisible)
             assertTrue(firstMsg.actions.any { it.target is JyotiNavigationTarget.Search })
+            assertEquals(listOf("msg-1"), repo.messages.value.filter { !it.isFromUser }.map { it.id })
 
             val req1 = server.takeRequest()
-            assertEquals("/api/v1/ai/chat", req1.path)
+            assertEquals("/api/v1/ai/chat/stream", req1.path)
+            assertEquals("text/event-stream", req1.getHeader("Accept"))
             assertTrue(req1.body.readUtf8().contains(""""city":"Bengaluru""""))
 
             val second = repo.sendMessage(
@@ -242,8 +247,36 @@ class Phase3JyotiTest {
             assertEquals(JyotiIntent.CAMP_DISCOVERY, second.getOrThrow().intent)
 
             val req2 = server.takeRequest()
-            assertEquals("/api/v1/ai/chat", req2.path)
+            assertEquals("/api/v1/ai/chat/stream", req2.path)
             assertTrue(req2.body.readUtf8().contains(""""conversationId":"conv-123""""))
+        } finally {
+            server.shutdown()
+        }
+    }
+
+    @Test
+    fun `remote jyoti repository drops the partial reply when the stream reports an error`() = runTest {
+        val server = MockWebServer()
+        server.enqueue(
+            MockResponse()
+                .setHeader("Content-Type", "text/event-stream")
+                .setBody(
+                    "event: action\ndata: {\"id\":\"c1\",\"label\":\"Checking your profile\",\"status\":\"running\"}\n\n" +
+                        "event: error\ndata: {\"message\":\"Something went wrong. Try again.\"}\n\n"
+                )
+        )
+        server.start()
+        try {
+            val repo = RemoteJyotiRepository(
+                apiClient = ApiClient(server.url("/").toString().trimEnd('/'), InMemoryTokenStore()),
+                organizationRepository = FakeOrgRepo(emptyList()),
+                communityRepository = FakeCommunityRepo()
+            )
+
+            val result = repo.sendMessage("Am I eligible?", JyotiUserContext(userName = "Asha"))
+
+            assertTrue(result.isFailure)
+            assertTrue(repo.messages.value.all { it.isFromUser })
         } finally {
             server.shutdown()
         }
@@ -387,6 +420,11 @@ class Phase3JyotiTest {
     private class FakeBloodRequestRepo : BloodRequestRepository {
         override val requests: StateFlow<List<BloodRequest>> = MutableStateFlow(emptyList())
         override val nearbyRequests: StateFlow<List<BloodRequest>> = MutableStateFlow(emptyList())
+        override val matchedRequests: StateFlow<List<BloodRequest>> = MutableStateFlow(emptyList())
+        override suspend fun refreshMatchedRequests(): Result<Unit> = Result.success(Unit)
+        override suspend fun loadRequest(requestId: String): Result<BloodRequest> =
+            Result.failure(UnsupportedOperationException())
+        override suspend fun refreshDonorResponses(requestId: String): Result<Unit> = Result.success(Unit)
         override suspend fun refreshRequests(): Result<Unit> = Result.success(Unit)
         override suspend fun refreshNearbyRequests(bloodGroup: BloodGroup?, locationQuery: String): Result<Unit> = Result.success(Unit)
         override suspend fun createRequest(input: CreateBloodRequestInput): Result<BloodRequest> = Result.failure(UnsupportedOperationException())

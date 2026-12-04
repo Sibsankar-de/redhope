@@ -6,7 +6,10 @@ import type {
   CampStatus,
   CampaignStatus,
   DonorCoordinationStatus,
+  DonorResponseStatus,
+  InventoryMatchStatus,
   RequestUrgency,
+  RoutingStatus,
   StaffRole,
   VerificationStatus,
 } from "@/domain/types";
@@ -129,6 +132,37 @@ const COORDINATION_STATUS_MAP: Record<
   DECLINED: { label: "DECLINED", variant: "critical" },
 };
 
+const INVENTORY_MATCH_MAP: Record<
+  InventoryMatchStatus,
+  { label: string; variant: BadgeProps["variant"] }
+> = {
+  PENDING: { label: "MATCHING…", variant: "default" },
+  AVAILABLE: { label: "STOCK AVAILABLE", variant: "ok" },
+  PARTIAL: { label: "PARTIAL STOCK", variant: "warn" },
+  UNAVAILABLE: { label: "NO STOCK NEARBY", variant: "critical" },
+};
+
+const ROUTING_STATUS_MAP: Record<
+  RoutingStatus,
+  { label: string; variant: BadgeProps["variant"] }
+> = {
+  NOTIFIED: { label: "NEW", variant: "info" },
+  VIEWED: { label: "VIEWED", variant: "default" },
+  ACCEPTED: { label: "ACCEPTED", variant: "ok" },
+  DECLINED: { label: "DECLINED", variant: "critical" },
+};
+
+const DONOR_RESPONSE_MAP: Record<
+  DonorResponseStatus,
+  { label: string; variant: BadgeProps["variant"] }
+> = {
+  NOTIFIED: { label: "ALERTED", variant: "info" },
+  ACCEPTED: { label: "CAN DONATE", variant: "ok" },
+  COMPLETED: { label: "DONATED", variant: "ok" },
+  DECLINED: { label: "DECLINED", variant: "critical" },
+  CANCELLED: { label: "CANCELLED", variant: "default" },
+};
+
 const STAFF_ROLE_LABELS: Record<StaffRole, string> = {
   ORG_ADMIN: "ORG ADMIN",
   COORDINATOR: "COORDINATOR",
@@ -167,4 +201,19 @@ export function DonorCoordinationBadge({
 
 export function StaffRoleBadge({ role }: { role: StaffRole }) {
   return <Badge variant="outline">{STAFF_ROLE_LABELS[role]}</Badge>;
+}
+
+export function InventoryMatchBadge({ status }: { status: InventoryMatchStatus }) {
+  const { label, variant } = INVENTORY_MATCH_MAP[status];
+  return <Badge variant={variant}>{label}</Badge>;
+}
+
+export function RoutingStatusBadge({ status }: { status: RoutingStatus }) {
+  const { label, variant } = ROUTING_STATUS_MAP[status];
+  return <Badge variant={variant}>{label}</Badge>;
+}
+
+export function DonorResponseBadge({ status }: { status: DonorResponseStatus }) {
+  const { label, variant } = DONOR_RESPONSE_MAP[status];
+  return <Badge variant={variant}>{label}</Badge>;
 }

@@ -29,15 +29,36 @@ data class JyotiChatRequestDto(
 )
 
 @Serializable
-data class JyotiChatResponseDto(
-    val conversationId: String? = null,
-    val messageId: String? = null,
-    val reply: String,
+data class JyotiStreamRoomDto(
+    val conversationId: String
+)
+
+@Serializable
+data class JyotiStreamActionDto(
+    val id: String,
+    val label: String,
+    val status: String
+)
+
+@Serializable
+data class JyotiStreamDeltaDto(
+    val text: String
+)
+
+@Serializable
+data class JyotiStreamDoneDto(
+    val conversationId: String,
+    val messageId: String,
     val intent: String? = null,
-    val language: String? = null,
     val navigationTarget: String? = null,
     val suggestions: List<String> = emptyList(),
+    val awaitingConfirmation: Boolean = false,
     val disclaimer: String? = null
+)
+
+@Serializable
+data class JyotiStreamErrorDto(
+    val message: String = "Something went wrong."
 )
 
 @Serializable

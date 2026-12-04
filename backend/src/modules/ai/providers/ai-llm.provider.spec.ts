@@ -131,4 +131,73 @@ describe('AiLlmProvider', () => {
 
     expect(chunks).toEqual(['### Stock\n', '- **O-**: 4 units']);
   });
+  it('maps tool definitions, tool calls and tool results for OpenRouter', async () => {
+    settingsMock.OPENROUTER_API_KEY = 'sk-or-v1-test';
+    sendMock.mockResolvedValue({
+      choices: [
+        {
+          message: {
+            content: null,
+            toolCalls: [
+              {
+                id: 'call-2',
+                type: 'function',
+                function: { name: 'find_nearby_blood_banks', arguments: '{"city":"Pune"}' },
+              },
+            ],
+          },
+        },
+      ],
+    });
+
+    const provider = new AiLlmProvider();
+    const result = await provider.completeWithTools({
+      messages: [
+        { role: 'system', content: 'Plan' },
+        { role: 'user', content: 'O+ in Pune?' },
+        {
+          role: 'assistant',
+          content: null,
+          toolCalls: [{ id: 'call-1', name: 'get_my_profile', arguments: '{}' }],
+        },
+        { role: 'tool', toolCallId: 'call-1', content: '{"status":"success"}' },
+      ],
+      tools: [
+        {
+          name: 'find_nearby_blood_banks',
+          description: 'Find banks',
+          parameters: { type: 'object', properties: {} },
+        },
+      ],
+    });
+
+    expect(result).toEqual({
+      content: null,
+      toolCalls: [{ id: 'call-2', name: 'find_nearby_blood_banks', arguments: '{"city":"Pune"}' }],
+    });
+    const request = sendMock.mock.calls[0]![0].chatRequest;
+    expect(request.toolChoice).toBe('auto');
+    expect(request.tools[0]).toEqual({
+      type: 'function',
+      function: {
+        name: 'find_nearby_blood_banks',
+        description: 'Find banks',
+        parameters: { type: 'object', properties: {} },
+      },
+    });
+    expect(request.messages[2]).toEqual({
+      role: 'assistant',
+      content: null,
+      toolCalls: [{ id: 'call-1', type: 'function', function: { name: 'get_my_profile', arguments: '{}' } }],
+    });
+    expect(request.messages[3]).toEqual({ role: 'tool', toolCallId: 'call-1', content: '{"status":"success"}' });
+  });
+
+  it('returns null from tool completion when unconfigured or failing', async () => {
+    const provider = new AiLlmProvider();
+    await expect(provider.completeWithTools({ messages: [], tools: [] })).resolves.toBeNull();
+    settingsMock.OPENROUTER_API_KEY = 'sk-or-v1-test';
+    sendMock.mockRejectedValue(new Error('down'));
+    await expect(provider.completeWithTools({ messages: [], tools: [] })).resolves.toBeNull();
+  });
 });

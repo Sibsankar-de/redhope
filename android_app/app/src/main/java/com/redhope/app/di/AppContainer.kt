@@ -7,6 +7,7 @@ import com.redhope.app.data.local.LocalJyotiStore
 import com.redhope.app.data.local.LocalPhase2Store
 import com.redhope.app.data.local.SharedPreferencesTokenStore
 import com.redhope.app.data.local.TokenStore
+import com.redhope.app.data.notification.AndroidNotificationPresenter
 import com.redhope.app.data.remote.ApiClient
 import com.redhope.app.data.remote.RemoteAuthProfileRepository
 import com.redhope.app.data.remote.RemoteBloodRequestRepository
@@ -16,6 +17,7 @@ import com.redhope.app.data.remote.RemoteEcosystemRepository
 import com.redhope.app.data.remote.RemoteJyotiRepository
 import com.redhope.app.data.remote.RemoteNotificationRepository
 import com.redhope.app.data.remote.RemoteOrganizationRepository
+import com.redhope.app.data.remote.SseNotificationSource
 import com.redhope.app.domain.repository.AuthRepository
 import com.redhope.app.domain.repository.BloodRequestRepository
 import com.redhope.app.domain.repository.CommunityRepository
@@ -25,6 +27,7 @@ import com.redhope.app.domain.repository.JyotiRepository
 import com.redhope.app.domain.repository.NotificationRepository
 import com.redhope.app.domain.repository.OrganizationRepository
 import com.redhope.app.domain.repository.ProfileRepository
+import com.redhope.app.domain.push.PushNotificationRelay
 
 class AppContainer(context: Context) {
     private val appContext = context.applicationContext
@@ -58,5 +61,11 @@ class AppContainer(context: Context) {
         organizationRepository = organizationRepository,
         communityRepository = communityRepository,
         localStore = localJyotiStore
+    )
+    val pushNotificationRelay = PushNotificationRelay(
+        source = SseNotificationSource(apiClient),
+        presenter = AndroidNotificationPresenter(appContext),
+        notificationRepository = notificationRepository,
+        bloodRequestRepository = bloodRequestRepository
     )
 }

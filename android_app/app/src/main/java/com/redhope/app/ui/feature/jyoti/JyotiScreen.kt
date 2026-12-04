@@ -79,7 +79,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -95,6 +94,8 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -153,6 +154,12 @@ fun JyotiScreen(
     onSendVoiceTranscript: (String, (ByteArray?, String?, String?) -> Unit) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
+    val dismissKeyboard = {
+        keyboardController?.hide()
+        focusManager.clearFocus()
+    }
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val drawerScope = rememberCoroutineScope()
     val listState = rememberLazyListState()
@@ -413,7 +420,10 @@ fun JyotiScreen(
 
                 items(state.quickPrompts, key = { it }) { prompt ->
                     Surface(
-                        onClick = { onQuickPromptClick(prompt) },
+                        onClick = {
+                            dismissKeyboard()
+                            onQuickPromptClick(prompt)
+                        },
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(12.dp),
                         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
@@ -462,23 +472,11 @@ fun JyotiScreen(
                     )
                 }
 
-                if (state.isProcessing) {
+                val streamingReply = visibleMessages.lastOrNull()?.takeIf { it.isStreaming }
+                val replyHasContent = streamingReply != null &&
+                    (streamingReply.text.isNotBlank() || streamingReply.agentActions.isNotEmpty())
+                if (state.isProcessing && !replyHasContent) {
                     item(key = "typing_indicator") {
-                        val waitingMessages = remember {
-                            listOf(
-                                "Understanding your question...",
-                                "Checking your profile & live records...",
-                                "Responding..."
-                            )
-                        }
-                        var waitingIndex by remember { mutableIntStateOf(0) }
-                        LaunchedEffect(state.isProcessing) {
-                            waitingIndex = 0
-                            while (waitingIndex < waitingMessages.lastIndex) {
-                                delay(1300L)
-                                waitingIndex += 1
-                            }
-                        }
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(RedHopeSpacing.sm),
@@ -486,7 +484,7 @@ fun JyotiScreen(
                         ) {
                             JyotiAiLogo(size = 20.dp)
                             Text(
-                                text = waitingMessages[waitingIndex],
+                                text = "Thinking...",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -591,7 +589,10 @@ fun JyotiScreen(
                     val showSendOrLoader = state.inputText.isNotBlank() || state.isProcessing
                     if (showSendOrLoader) {
                         FilledIconButton(
-                            onClick = onSendMessage,
+                            onClick = {
+                                dismissKeyboard()
+                                onSendMessage()
+                            },
                             enabled = !state.isProcessing,
                             shape = CircleShape,
                             colors = IconButtonDefaults.filledIconButtonColors(
@@ -1016,6 +1017,8 @@ private fun JyotiMessageItem(
         return
     }
 
+    if (message.isStreaming && message.text.isBlank() && message.agentActions.isEmpty()) return
+
     val context = LocalContext.current
     var copied by remember { mutableStateOf(false) }
 
@@ -1023,7 +1026,7 @@ private fun JyotiMessageItem(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = RedHopeSpacing.xs),
-        verticalArrangement = Arrangement.spacedBy(RedHopeSpacing.sm)
+        verticalArrangement = Arrangement.spacedBy(RedHopeSpacing.xs)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1039,11 +1042,6 @@ private fun JyotiMessageItem(
                     text = "Jyoti",
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onBackground
-                )
-                Text(
-                    text = message.timestampLabel,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
             IconButton(
@@ -1067,10 +1065,22 @@ private fun JyotiMessageItem(
             modifier = Modifier.padding(start = 28.dp),
             verticalArrangement = Arrangement.spacedBy(RedHopeSpacing.sm)
         ) {
-            MarkdownText(
-                markdown = message.text,
-                color = MaterialTheme.colorScheme.onBackground
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(RedHopeSpacing.xs)) {
+                if (message.agentActions.isNotEmpty()) {
+                    JyotiAgentActionList(
+                        actions = message.agentActions,
+                        durationMillis = message.actionsDurationMillis,
+                        isResponding = message.isStreaming
+                    )
+                }
+
+                if (message.text.isNotBlank()) {
+                    MarkdownText(
+                        markdown = message.text,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                }
+            }
 
             message.extractedRequest?.let { extracted ->
                 ExtractedRequestPreviewCard(

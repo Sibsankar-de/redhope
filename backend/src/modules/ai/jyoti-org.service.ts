@@ -11,7 +11,10 @@ import {
   VerificationStatus,
 } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
-import { OrganizationAccessService } from '../organizations/organization-access.service.js';
+import {
+  OrganizationAccessService,
+  type ResolvedOrganizationAccess,
+} from '../organizations/organization-access.service.js';
 import { getDisclaimer } from './domain/jyoti-knowledge.js';
 import {
   classifyOrgIntent,
@@ -19,15 +22,15 @@ import {
   formatBloodGroupLabel,
   type OrgAiIntent,
 } from './domain/nlp-extractor.js';
-import { AiLlmProvider, type LlmStreamMessage } from './providers/ai-llm.provider.js';
+import { AiLlmProvider } from './providers/ai-llm.provider.js';
 import type {
   ListConversationsQuery,
-  OrgChatDto,
   OrgQueryDto,
 } from './schemas/ai.schemas.js';
 
 const AGING_STOCK_DAYS = 28;
-const CHAT_ERROR_MESSAGE = 'Something went wrong. Try again.';
+
+type OrganizationIdentity = ResolvedOrganizationAccess['organization'];
 
 function isErrorMetadata(metadata: Prisma.JsonValue | null): boolean {
   if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)) {
@@ -49,7 +52,25 @@ export class JyotiOrgService {
       actorId,
       'VIEW_REPORTS',
     );
+    const { factualSummary, ...insights } =
+      await this.computeInventoryInsights(organization);
 
+    const llmSummary = await this.llm.generateText({
+      systemPrompt:
+        'You are Jyoti, an AI operations assistant for blood banks. Summarize inventory, shortages, and expiry risks in 2 concise sentences.',
+      userPrompt: factualSummary,
+      language,
+    });
+
+    return {
+      ...insights,
+      summary: llmSummary ?? factualSummary,
+      disclaimer: getDisclaimer(language),
+    };
+  }
+
+  /** Inventory, shortage and expiry insights for an already-authorized organization. */
+  async computeInventoryInsights(organization: OrganizationIdentity) {
     const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
     const agingCutoff = new Date(
       Date.now() - AGING_STOCK_DAYS * 24 * 60 * 60 * 1000,
@@ -156,14 +177,7 @@ export class JyotiOrgService {
         };
       });
 
-    const deterministicSummary = `${organization.name} holds ${totalUnits} total unit(s) across ${inventories.length} blood groups. ${shortageInsights.length} group(s) are low/critical/out of stock, and ${expiryInsights.length} group(s) have aging or low-turnover stock.`;
-
-    const llmSummary = await this.llm.generateText({
-      systemPrompt:
-        'You are Jyoti, an AI operations assistant for blood banks. Summarize inventory, shortages, and expiry risks in 2 concise sentences.',
-      userPrompt: deterministicSummary,
-      language,
-    });
+    const factualSummary = `${organization.name} holds ${totalUnits} total unit(s) across ${inventories.length} blood groups. ${shortageInsights.length} group(s) are low/critical/out of stock, and ${expiryInsights.length} group(s) have aging or low-turnover stock.`;
 
     return {
       organization: {
@@ -190,8 +204,7 @@ export class JyotiOrgService {
       },
       shortageInsights,
       expiryInsights,
-      summary: llmSummary ?? deterministicSummary,
-      disclaimer: getDisclaimer(language),
+      factualSummary,
     };
   }
 
@@ -200,7 +213,25 @@ export class JyotiOrgService {
       actorId,
       'VIEW_REPORTS',
     );
+    const { factualSummary, ...summary } =
+      await this.computeOperationalSummary(organization);
 
+    const llmSummary = await this.llm.generateText({
+      systemPrompt:
+        'You are Jyoti, an AI assistant for blood bank operations. Summarize these operational metrics in 2 concise sentences.',
+      userPrompt: factualSummary,
+      language,
+    });
+
+    return {
+      ...summary,
+      summary: llmSummary ?? factualSummary,
+      disclaimer: getDisclaimer(language),
+    };
+  }
+
+  /** Request, donation and camp metrics plus next-step guidance for an already-authorized organization. */
+  async computeOperationalSummary(organization: OrganizationIdentity) {
     const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
 
     const [requests, donations, camps] = await Promise.all([
@@ -351,14 +382,7 @@ export class JyotiOrgService {
       convertedDonations,
     };
 
-    const deterministicSummary = `${organization.name} has ${openRequests.length} active blood request(s) (${criticalRequests.length} critical), ${totalDonations} recorded donation(s) (${totalUnitsDonated} units), and ${upcomingCamps.length} upcoming/ongoing camp(s).`;
-
-    const llmSummary = await this.llm.generateText({
-      systemPrompt:
-        'You are Jyoti, an AI assistant for blood bank operations. Summarize these operational metrics in 2 concise sentences.',
-      userPrompt: deterministicSummary,
-      language,
-    });
+    const factualSummary = `${organization.name} has ${openRequests.length} active blood request(s) (${criticalRequests.length} critical), ${totalDonations} recorded donation(s) (${totalUnitsDonated} units), and ${upcomingCamps.length} upcoming/ongoing camp(s).`;
 
     return {
       organization: {
@@ -370,8 +394,7 @@ export class JyotiOrgService {
       donationSummary,
       campSummary,
       workflowAssistance,
-      summary: llmSummary ?? deterministicSummary,
-      disclaimer: getDisclaimer(language),
+      factualSummary,
     };
   }
 
@@ -629,242 +652,5 @@ export class JyotiOrgService {
 
     await this.prisma.aiConversation.delete({ where: { id: existing.id } });
     return { deleted: true };
-  }
-
-  async prepareChatRoom(actorId: string, dto: OrgChatDto) {
-    const language = dto.language ?? 'en';
-    const { organization } = await this.orgAccess.resolveForUser(
-      actorId,
-      'VIEW_REPORTS',
-    );
-
-    if (dto.conversationId) {
-      const existing = await this.prisma.aiConversation.findFirst({
-        where: {
-          id: dto.conversationId,
-          userId: actorId,
-          organizationId: organization.id,
-          audience: AiAudience.ORGANIZATION,
-        },
-        include: {
-          messages: {
-            orderBy: { createdAt: 'desc' },
-            take: 12,
-            select: { role: true, content: true },
-          },
-        },
-      });
-
-      if (!existing) {
-        throw new NotFoundException('Conversation not found.');
-      }
-
-      const history: LlmStreamMessage[] = existing.messages
-        .reverse()
-        .map((m) => ({
-          role: m.role === AiMessageRole.USER ? 'user' : 'assistant',
-          content: m.content,
-        }));
-
-      return {
-        conversationId: existing.id,
-        title: existing.title ?? 'Untitled chat',
-        language,
-        organizationName: organization.name,
-        history,
-      };
-    }
-
-    const title = await this.llm.generateTitle(dto.message);
-    const created = await this.prisma.aiConversation.create({
-      data: {
-        userId: actorId,
-        organizationId: organization.id,
-        audience: AiAudience.ORGANIZATION,
-        language,
-        title,
-      },
-    });
-
-    return {
-      conversationId: created.id,
-      title: created.title ?? title,
-      language,
-      organizationName: organization.name,
-      history: [] as LlmStreamMessage[],
-    };
-  }
-
-  async streamChatResponse(
-    actorId: string,
-    room: {
-      conversationId: string;
-      title: string;
-      language: string;
-      organizationName: string;
-      history: LlmStreamMessage[];
-    },
-    userMessage: string,
-    emit: (event: string, data: unknown) => void,
-  ) {
-    await this.prisma.aiMessage.create({
-      data: {
-        conversationId: room.conversationId,
-        role: AiMessageRole.USER,
-        content: userMessage,
-        language: room.language,
-      },
-    });
-
-    const intent: OrgAiIntent = classifyOrgIntent(userMessage);
-    const { factualContext } = await this.buildOperationalMarkdownContext(
-      actorId,
-      intent,
-      room.language,
-    );
-
-    const systemPrompt = [
-      `You are Jyoti, an operational assistant for ${room.organizationName} on RedHope.`,
-      'Always respond in clean, well-structured Markdown (use headings, bullet lists, bold key numbers, and Markdown tables when comparing blood groups or metrics).',
-      'Base all numbers and statuses strictly on the live organization records provided below. Never invent unit counts, expiry dates, or request details.',
-      '',
-      'Live Organization Context:',
-      factualContext,
-    ].join('\n');
-
-    let fullContent = '';
-    let streamError: unknown = null;
-
-    try {
-      for await (const chunk of this.llm.streamText({
-        systemPrompt,
-        messages: [...room.history, { role: 'user', content: userMessage }],
-        language: room.language,
-        maxTokens: 1024,
-      })) {
-        fullContent += chunk;
-        emit('delta', { text: chunk });
-      }
-    } catch (error) {
-      streamError = error;
-    }
-
-    if (streamError !== null || fullContent.trim().length === 0) {
-      const errorDetail =
-        streamError instanceof Error
-          ? streamError.message
-          : 'Empty LLM response';
-
-      const savedError = await this.prisma.aiMessage.create({
-        data: {
-          conversationId: room.conversationId,
-          role: AiMessageRole.ASSISTANT,
-          content: CHAT_ERROR_MESSAGE,
-          intent,
-          language: room.language,
-          metadata: {
-            isError: true,
-            errorDetail,
-          } as Prisma.InputJsonValue,
-        },
-      });
-
-      await this.prisma.aiConversation.update({
-        where: { id: room.conversationId },
-        data: { updatedAt: new Date() },
-      });
-
-      emit('error', {
-        messageId: savedError.id,
-        conversationId: room.conversationId,
-        title: room.title,
-        isError: true,
-        message: CHAT_ERROR_MESSAGE,
-      });
-      return;
-    }
-
-    const savedAssistant = await this.prisma.aiMessage.create({
-      data: {
-        conversationId: room.conversationId,
-        role: AiMessageRole.ASSISTANT,
-        content: fullContent,
-        intent,
-        language: room.language,
-        metadata: { isError: false } as Prisma.InputJsonValue,
-      },
-    });
-
-    await this.prisma.aiConversation.update({
-      where: { id: room.conversationId },
-      data: { updatedAt: new Date() },
-    });
-
-    emit('done', {
-      messageId: savedAssistant.id,
-      conversationId: room.conversationId,
-      title: room.title,
-      intent,
-      isError: false,
-      disclaimer: getDisclaimer(room.language),
-    });
-  }
-
-  private async buildOperationalMarkdownContext(
-    actorId: string,
-    intent: OrgAiIntent,
-    language: string,
-  ): Promise<{ factualContext: string }> {
-    if (
-      intent === 'ORG_INVENTORY_QUERY' ||
-      intent === 'ORG_SHORTAGE_INSIGHTS' ||
-      intent === 'ORG_EXPIRY_INSIGHTS'
-    ) {
-      const insights = await this.getInventoryInsights(actorId, language);
-      const inventoryRows = insights.availabilitySummary.items
-        .map(
-          (i) =>
-            `| ${formatBloodGroupLabel(i.bloodGroup)} | ${i.unitsAvailable} | ${i.status} |`,
-        )
-        .join('\n');
-
-      const shortageLines =
-        insights.shortageInsights.length > 0
-          ? insights.shortageInsights
-              .map(
-                (s) =>
-                  `- **${s.label}**: ${s.unitsAvailable} units (${s.status}, open demand: ${s.localDemandUnits})`,
-              )
-              .join('\n')
-          : '- None';
-
-      const expiryLines =
-        insights.expiryInsights.length > 0
-          ? insights.expiryInsights
-              .map(
-                (e) =>
-                  `- **${e.label}**: ${e.unitsAvailable} units (${e.riskLevel} risk, ${e.daysSinceUpdate}d since update)`,
-              )
-              .join('\n')
-          : '- No aging or low-turnover stock flagged.';
-
-      const factualContext = [
-        `Total units: ${insights.availabilitySummary.totalUnits}`,
-        `Inventory table:\n| Blood Group | Units | Status |\n| --- | --- | --- |\n${inventoryRows}`,
-        `Shortages:\n${shortageLines}`,
-        `Expiry Watch:\n${expiryLines}`,
-      ].join('\n\n');
-
-      return { factualContext };
-    }
-
-    const ops = await this.getOperationalSummary(actorId, language);
-    const factualContext = [
-      `Requests: ${ops.requestSummary.openRequests} open (${ops.requestSummary.criticalOpenRequests} critical), ${ops.requestSummary.fulfilledRequests} fulfilled (${ops.requestSummary.fulfilmentRatePercent}% rate)`,
-      `Donations: ${ops.donationSummary.totalDonations} total (${ops.donationSummary.totalUnitsDonated} units), ${ops.donationSummary.recentDonationsLast30Days} in last 30d, ${ops.donationSummary.unverifiedDonations} unverified`,
-      `Camps: ${ops.campSummary.activeOrUpcomingCamps} active/upcoming of ${ops.campSummary.totalCamps} total, ${ops.campSummary.totalRegistrations} registrations, ${ops.campSummary.convertedDonations} converted`,
-    ].join('\n');
-
-    return { factualContext };
   }
 }

@@ -10,6 +10,7 @@ import type { AuthenticatedUser } from '../../common/auth/auth.types.js';
 import { calculateDistanceKm } from '../../common/geo/haversine.js';
 import {
   BloodRequestStatus,
+  DistributionStatus,
   NotificationType,
   RequestUrgency,
   ResponseStatus,
@@ -19,7 +20,7 @@ import {
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { OrganizationAccessService } from '../organizations/organization-access.service.js';
-import { RequestsCoordinationService } from './requests-coordination.service.js';
+import { RequestDispatchService } from './dispatch/request-dispatch.service.js';
 import type {
   CreateRequestDto,
   ListMyRequestsQuery,
@@ -31,6 +32,13 @@ const URGENCY_PRIORITY: Record<RequestUrgency, number> = {
   [RequestUrgency.CRITICAL]: 3,
   [RequestUrgency.HIGH]: 2,
   [RequestUrgency.NORMAL]: 1,
+};
+
+const ROUTING_STATUS_BY_RESPONSE: Record<RespondToRequestDto['status'], DistributionStatus> = {
+  [ResponseStatus.ACCEPTED]: DistributionStatus.ACCEPTED,
+  [ResponseStatus.PARTIALLY_FULFILLED]: DistributionStatus.ACCEPTED,
+  [ResponseStatus.FULFILLED]: DistributionStatus.ACCEPTED,
+  [ResponseStatus.REJECTED]: DistributionStatus.DECLINED,
 };
 
 const RESPONSE_INCLUDE = {
@@ -52,8 +60,8 @@ export class RequestsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly notifications: NotificationsService,
+    private readonly dispatcher: RequestDispatchService,
     @Optional() private readonly orgAccess?: OrganizationAccessService,
-    @Optional() private readonly coordination?: RequestsCoordinationService,
   ) {}
 
   async createRequest(requesterId: string, dto: CreateRequestDto) {
@@ -108,12 +116,7 @@ export class RequestsService {
       });
     }
 
-    if (this.coordination) {
-      await this.coordination.distributeRequest(created.id, {
-        notifyDonors: true,
-        radiusKm: 25,
-      });
-    }
+    this.dispatcher.schedule(created.id);
 
     return created;
   }
@@ -252,8 +255,40 @@ export class RequestsService {
       throw new NotFoundException('Blood request not found');
     }
 
-    if (actor.role === UserRole.USER && request.requesterId !== actor.id) {
-      throw new ForbiddenException('You can only view your own blood requests');
+    if (
+      actor.role === UserRole.USER &&
+      request.requesterId !== actor.id &&
+      !(await this.wasDonorAlerted(actor.id, request.id))
+    ) {
+      throw new ForbiddenException(
+        'You can only view your own blood requests or ones you were alerted to',
+      );
+    }
+
+    return request;
+  }
+
+  private async wasDonorAlerted(userId: string, requestId: string): Promise<boolean> {
+    const alerts = await this.prisma.donorRequestResponse.count({
+      where: { requestId, donor: { userId } },
+    });
+    return alerts > 0;
+  }
+
+  /** Returns the request only if `requesterId` created it; otherwise reports it as not found. */
+  async getMyRequest(requesterId: string, requestId: string) {
+    const request = await this.prisma.bloodRequest.findFirst({
+      where: { id: requestId, requesterId },
+      include: {
+        responses: {
+          include: RESPONSE_INCLUDE,
+          orderBy: { updatedAt: 'desc' },
+        },
+      },
+    });
+
+    if (!request) {
+      throw new NotFoundException('Blood request not found');
     }
 
     return request;
@@ -369,6 +404,14 @@ export class RequestsService {
           message: dto.message,
         },
         include: RESPONSE_INCLUDE,
+      });
+
+      await tx.bloodRequestDistribution.updateMany({
+        where: { requestId, organizationId: organization.id },
+        data: {
+          status: ROUTING_STATUS_BY_RESPONSE[dto.status],
+          respondedAt: new Date(),
+        },
       });
 
       if (

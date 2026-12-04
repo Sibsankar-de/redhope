@@ -44,6 +44,19 @@ enum class DonorResponseStatus(
     }
 }
 
+/** Whether nearby blood banks held enough compatible stock when the request was dispatched. */
+enum class InventoryMatch(val displayName: String) {
+    PENDING("Checking blood banks"),
+    AVAILABLE("Stock available nearby"),
+    PARTIAL("Partial stock nearby"),
+    UNAVAILABLE("No stock nearby");
+
+    companion object {
+        fun fromApiValue(value: String?): InventoryMatch =
+            entries.firstOrNull { it.name.equals(value, ignoreCase = true) } ?: PENDING
+    }
+}
+
 enum class ResponderType(val displayName: String) {
     DONOR("Donor"),
     ORGANIZATION("Organization")
@@ -99,7 +112,8 @@ data class BloodRequest(
     val isVerifiedRequest: Boolean = false,
     val verificationLabel: String = "Community Submitted",
     val reportCount: Int = 0,
-    val isFlaggedByMe: Boolean = false
+    val isFlaggedByMe: Boolean = false,
+    val inventoryMatch: InventoryMatch = InventoryMatch.PENDING
 ) {
     val fulfillmentProgress: Float
         get() = if (unitsNeeded <= 0) 0f else (unitsFulfilled.toFloat() / unitsNeeded).coerceIn(0f, 1f)

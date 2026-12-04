@@ -13,12 +13,23 @@ interface BloodRequestRepository {
 
     val nearbyRequests: StateFlow<List<BloodRequest>>
 
+    /** Open requests the signed-in donor was alerted to or matches. */
+    val matchedRequests: StateFlow<List<BloodRequest>>
+
     suspend fun refreshRequests(): Result<Unit>
 
     suspend fun refreshNearbyRequests(
         bloodGroup: BloodGroup? = null,
         locationQuery: String = ""
     ): Result<Unit>
+
+    suspend fun refreshMatchedRequests(): Result<Unit>
+
+    /** Fetches one request the user may view but that is not in any loaded list. */
+    suspend fun loadRequest(requestId: String): Result<BloodRequest>
+
+    /** Replaces the donor responders on one of the user's own requests with the server's. */
+    suspend fun refreshDonorResponses(requestId: String): Result<Unit>
 
     suspend fun createRequest(input: CreateBloodRequestInput): Result<BloodRequest>
 

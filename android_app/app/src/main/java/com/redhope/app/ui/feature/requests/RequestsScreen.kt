@@ -2,6 +2,7 @@ package com.redhope.app.ui.feature.requests
 
 import android.content.Context
 import android.content.Intent
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -50,6 +52,7 @@ import java.util.Locale
 fun RequestsScreen(
     requests: List<BloodRequest>,
     nearbyRequests: List<BloodRequest>,
+    matchedRequests: List<BloodRequest>,
     filterState: NearbyRequestsFilterState,
     errorMessage: String?,
     onTabSelected: (RequestsTab) -> Unit,
@@ -94,17 +97,20 @@ fun RequestsScreen(
         }
 
         item {
+            val countByTab = mapOf(
+                RequestsTab.MY_REQUESTS to requests.size,
+                RequestsTab.DONOR_ALERTS to matchedRequests.size,
+                RequestsTab.NEARBY_REQUESTS to nearbyRequests.size
+            )
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(RedHopeSpacing.sm)
             ) {
                 RequestsTab.entries.forEach { tab ->
                     RedHopeSelectableChip(
-                        label = if (tab == RequestsTab.MY_REQUESTS) {
-                            "${tab.label} (${requests.size})"
-                        } else {
-                            "${tab.label} (${nearbyRequests.size})"
-                        },
+                        label = "${tab.label} (${countByTab.getValue(tab)})",
                         selected = filterState.activeTab == tab,
                         onClick = { onTabSelected(tab) }
                     )
@@ -120,7 +126,26 @@ fun RequestsScreen(
             )
         }
 
-        if (filterState.activeTab == RequestsTab.MY_REQUESTS) {
+        if (filterState.activeTab == RequestsTab.DONOR_ALERTS) {
+            if (matchedRequests.isEmpty()) {
+                item {
+                    RedHopeEmptyState(
+                        title = "No donor alerts",
+                        message = "When someone nearby needs blood you can give, the request appears here and you get a notification."
+                    )
+                }
+            } else {
+                items(items = matchedRequests, key = { it.id }) { request ->
+                    BloodRequestCard(
+                        request = request,
+                        isNearbyCard = true,
+                        onOpenDetail = { onOpenRequestDetail(request.id) },
+                        onShareClick = { shareBloodRequest(context, request) },
+                        onCancelClick = null
+                    )
+                }
+            }
+        } else if (filterState.activeTab == RequestsTab.MY_REQUESTS) {
             if (requests.isEmpty()) {
                 item {
                     RedHopeEmptyState(
@@ -241,6 +266,11 @@ private fun BloodRequestCard(
                 RedHopeStatusBadge(text = request.urgency.displayName, tone = urgencyTone)
                 RedHopeStatusBadge(text = request.status.displayName, tone = statusTone)
             }
+        }
+
+        if (!isNearbyCard) {
+            Spacer(modifier = Modifier.height(RedHopeSpacing.xs))
+            InventoryMatchBadge(match = request.inventoryMatch)
         }
 
         Spacer(modifier = Modifier.height(RedHopeSpacing.sm))

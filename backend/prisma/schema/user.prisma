@@ -48,4 +48,5 @@ model User {
   volunteerApplications  VolunteerParticipation[]
   abuseReportsSubmitted  AbuseReport[]
   communityFeedbacks     CommunityFeedback[]
+  phoneCallSessions      PhoneCallSession[]
 }

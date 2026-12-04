@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   BloodGroup,
   BloodRequestStatus,
+  DistributionStatus,
   NotificationType,
   RequestUrgency,
   ResponseStatus,
@@ -10,6 +11,7 @@ import {
 } from '../../generated/prisma/client.js';
 import type { PrismaService } from '../../prisma/prisma.service.js';
 import type { NotificationsService } from '../notifications/notifications.service.js';
+import type { RequestDispatchService } from './dispatch/request-dispatch.service.js';
 import { RequestsService } from './requests.service.js';
 
 describe('RequestsService', () => {
@@ -27,7 +29,8 @@ describe('RequestsService', () => {
       notifyUser: vi.fn(),
     } as unknown as NotificationsService;
 
-    const service = new RequestsService(prisma, notifications);
+    const schedule = vi.fn();
+    const service = new RequestsService(prisma, notifications, { schedule } as unknown as RequestDispatchService);
     const created = await service.createRequest('u1', {
       patientName: 'Asha',
       bloodGroup: BloodGroup.O_NEG,
@@ -40,6 +43,7 @@ describe('RequestsService', () => {
     });
 
     expect(created.status).toBe(BloodRequestStatus.OPEN);
+    expect(schedule).toHaveBeenCalledWith(created.id);
   });
 
   it('prevents unverified organizations from responding to requests', async () => {
@@ -56,7 +60,7 @@ describe('RequestsService', () => {
       notifyUser: vi.fn(),
     } as unknown as NotificationsService;
 
-    const service = new RequestsService(prisma, notifications);
+    const service = new RequestsService(prisma, notifications, { schedule: vi.fn() } as unknown as RequestDispatchService);
     await expect(
       service.respondToRequest('owner-1', 'req-1', {
         status: ResponseStatus.ACCEPTED,
@@ -76,6 +80,9 @@ describe('RequestsService', () => {
       },
       bloodRequest: {
         update: vi.fn().mockResolvedValue({}),
+      },
+      bloodRequestDistribution: {
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
       },
     };
     const prisma = {
@@ -103,7 +110,7 @@ describe('RequestsService', () => {
       notifyUser,
     } as unknown as NotificationsService;
 
-    const service = new RequestsService(prisma, notifications);
+    const service = new RequestsService(prisma, notifications, { schedule: vi.fn() } as unknown as RequestDispatchService);
     const resp = await service.respondToRequest('owner-1', 'req-1', {
       status: ResponseStatus.ACCEPTED,
       unitsOffered: 2,
@@ -114,6 +121,10 @@ describe('RequestsService', () => {
     expect(tx.bloodRequest.update).toHaveBeenCalledWith({
       where: { id: 'req-1' },
       data: { status: BloodRequestStatus.ACCEPTED },
+    });
+    expect(tx.bloodRequestDistribution.updateMany).toHaveBeenCalledWith({
+      where: { requestId: 'req-1', organizationId: 'org-1' },
+      data: { status: DistributionStatus.ACCEPTED, respondedAt: expect.any(Date) },
     });
     expect(notifyUser).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -138,7 +149,7 @@ describe('RequestsService', () => {
       notifyUser: vi.fn(),
     } as unknown as NotificationsService;
 
-    const service = new RequestsService(prisma, notifications);
+    const service = new RequestsService(prisma, notifications, { schedule: vi.fn() } as unknown as RequestDispatchService);
     await expect(
       service.cancelMyRequest('u1', 'req-1'),
     ).rejects.toBeInstanceOf(BadRequestException);

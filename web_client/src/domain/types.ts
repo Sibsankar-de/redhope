@@ -222,6 +222,23 @@ export type ResponseStatus =
   | "FULFILLED"
   | "REJECTED";
 
+/** Whether nearby blood banks held enough compatible stock when the request was dispatched. */
+export type InventoryMatchStatus =
+  | "PENDING"
+  | "AVAILABLE"
+  | "PARTIAL"
+  | "UNAVAILABLE";
+
+/** How far a request routed to an organization has progressed there. */
+export type RoutingStatus = "NOTIFIED" | "VIEWED" | "ACCEPTED" | "DECLINED";
+
+export type DonorResponseStatus =
+  | "NOTIFIED"
+  | "ACCEPTED"
+  | "DECLINED"
+  | "COMPLETED"
+  | "CANCELLED";
+
 export interface BloodRequestResponse {
   id: string;
   requestId: string;
@@ -257,9 +274,43 @@ export interface BloodRequest {
   state: string;
   contactPhone: string;
   notes: string | null;
+  inventoryMatch: InventoryMatchStatus;
+  dispatchedAt: string | null;
   createdAt: string;
   updatedAt: string;
   responses: BloodRequestResponse[];
+}
+
+export interface RoutedRequest {
+  routing: {
+    status: RoutingStatus;
+    /** Compatible units this organization held when the request reached it. */
+    compatibleUnits: number;
+    notifiedAt: string;
+    respondedAt: string | null;
+  };
+  request: BloodRequest;
+  donors: {
+    alerted: number;
+    accepted: number;
+    completed: number;
+    declined: number;
+  };
+}
+
+export interface DonorResponse {
+  id: string;
+  status: DonorResponseStatus;
+  message: string | null;
+  respondedAt: string | null;
+  createdAt: string;
+  donor: {
+    fullName: string;
+    bloodGroup: BloodGroup;
+    city: string | null;
+    /** Shared only once the donor has agreed to help. */
+    phone: string | null;
+  };
 }
 
 export interface PaginatedResponse<T> {

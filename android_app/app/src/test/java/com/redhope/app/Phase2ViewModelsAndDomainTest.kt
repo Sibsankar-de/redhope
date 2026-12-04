@@ -203,6 +203,11 @@ class Phase2ViewModelsAndDomainTest {
             )
         )
         override val nearbyRequests: StateFlow<List<BloodRequest>> = _nearby
+        override val matchedRequests: StateFlow<List<BloodRequest>> = MutableStateFlow(emptyList())
+        override suspend fun refreshMatchedRequests(): Result<Unit> = Result.success(Unit)
+        override suspend fun loadRequest(requestId: String): Result<BloodRequest> =
+            Result.failure(UnsupportedOperationException())
+        override suspend fun refreshDonorResponses(requestId: String): Result<Unit> = Result.success(Unit)
 
         override suspend fun refreshRequests(): Result<Unit> = Result.success(Unit)
         override suspend fun refreshNearbyRequests(bloodGroup: BloodGroup?, locationQuery: String): Result<Unit> = Result.success(Unit)

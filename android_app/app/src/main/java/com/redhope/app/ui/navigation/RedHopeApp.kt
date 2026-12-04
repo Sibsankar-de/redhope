@@ -56,6 +56,7 @@ import com.redhope.app.ui.feature.ecosystem.EcosystemViewModel
 import com.redhope.app.ui.feature.home.HomeScreen
 import com.redhope.app.ui.feature.jyoti.JyotiScreen
 import com.redhope.app.ui.feature.jyoti.JyotiViewModel
+import com.redhope.app.ui.feature.notifications.NotificationPermissionEffect
 import com.redhope.app.ui.feature.notifications.NotificationPreferencesScreen
 import com.redhope.app.ui.feature.notifications.NotificationsScreen
 import com.redhope.app.ui.feature.notifications.NotificationsViewModel
@@ -112,6 +113,8 @@ private enum class TopLevelTab(
 @Composable
 fun RedHopeApp(
     container: AppContainer,
+    pendingRequestId: String? = null,
+    onPendingRequestOpened: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val authViewModel = remember(container) { AuthViewModel(container.authRepository) }
@@ -193,6 +196,8 @@ fun RedHopeApp(
         AuthenticatedShell(
             container = container,
             onLogout = authViewModel::logout,
+            pendingRequestId = pendingRequestId,
+            onPendingRequestOpened = onPendingRequestOpened,
             modifier = modifier
         )
     }
@@ -203,9 +208,16 @@ fun RedHopeApp(
 private fun AuthenticatedShell(
     container: AppContainer,
     onLogout: () -> Unit,
+    pendingRequestId: String?,
+    onPendingRequestOpened: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val navController = rememberNavController()
+
+    NotificationPermissionEffect()
+    LaunchedEffect(container) {
+        container.pushNotificationRelay.run()
+    }
     val searchViewModel = remember(container) { SearchViewModel(container.organizationRepository) }
     val requestsViewModel = remember(container) { RequestsViewModel(container.bloodRequestRepository) }
     val communityViewModel = remember(container) {
@@ -242,6 +254,7 @@ private fun AuthenticatedShell(
     val searchState by searchViewModel.uiState.collectAsState()
     val requests by requestsViewModel.requests.collectAsState()
     val nearbyRequests by requestsViewModel.nearbyRequests.collectAsState()
+    val matchedRequests by requestsViewModel.matchedRequests.collectAsState()
     val requestsFilterState by requestsViewModel.filterState.collectAsState()
     val selectedRequest by requestsViewModel.selectedRequest.collectAsState()
     val coordinationState by requestsViewModel.coordinationState.collectAsState()
@@ -273,6 +286,18 @@ private fun AuthenticatedShell(
 
     LaunchedEffect(currentRoute) {
         isFabCollapsed = false
+    }
+
+    val openRequestDetail: (String) -> Unit = { requestId ->
+        requestsViewModel.openRequestDetail(requestId)
+        navController.navigate(Routes.REQUEST_DETAIL) { launchSingleTop = true }
+    }
+
+    LaunchedEffect(pendingRequestId) {
+        if (pendingRequestId != null) {
+            openRequestDetail(pendingRequestId)
+            onPendingRequestOpened()
+        }
     }
 
     LaunchedEffect(ecosystemPreferences.effectiveJyotiLanguage) {
@@ -466,6 +491,7 @@ private fun AuthenticatedShell(
                 RequestsScreen(
                     requests = requests,
                     nearbyRequests = nearbyRequests,
+                    matchedRequests = matchedRequests,
                     filterState = requestsFilterState,
                     errorMessage = requestsError,
                     onTabSelected = requestsViewModel::selectTab,
@@ -475,10 +501,7 @@ private fun AuthenticatedShell(
                     onBack = { navController.popBackStack() },
                     onScrollChanged = { isFabCollapsed = it },
                     onCreateNewClick = { navController.navigate(Routes.CREATE_REQUEST) },
-                    onOpenRequestDetail = { requestId ->
-                        requestsViewModel.openRequestDetail(requestId)
-                        navController.navigate(Routes.REQUEST_DETAIL)
-                    },
+                    onOpenRequestDetail = openRequestDetail,
                     onCancelRequestClick = requestsViewModel::cancelRequest
                 )
             }
@@ -583,15 +606,7 @@ private fun AuthenticatedShell(
                     onSelectCategory = notificationsViewModel::selectCategory,
                     onNotificationClick = { notification ->
                         notificationsViewModel.markAsRead(notification.id)
-                        if (notification.relatedRequestId != null) {
-                            navController.navigate(Routes.REQUESTS) {
-                                popUpTo(navController.graph.findStartDestination().id) {
-                                    saveState = true
-                                }
-                                launchSingleTop = true
-                                restoreState = true
-                            }
-                        }
+                        notification.relatedRequestId?.let(openRequestDetail)
                     },
                     onMarkAllRead = notificationsViewModel::markAllAsRead,
                     onOpenPreferences = { navController.navigate(Routes.NOTIFICATION_PREFERENCES) },

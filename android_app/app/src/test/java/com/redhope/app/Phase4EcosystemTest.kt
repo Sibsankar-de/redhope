@@ -301,6 +301,10 @@ class Phase4EcosystemTest {
         private val _requests = MutableStateFlow(listOf(initial))
         override val requests: StateFlow<List<BloodRequest>> = _requests.asStateFlow()
         override val nearbyRequests: StateFlow<List<BloodRequest>> = MutableStateFlow(emptyList())
+        override val matchedRequests: StateFlow<List<BloodRequest>> = MutableStateFlow(emptyList())
+        override suspend fun refreshMatchedRequests(): Result<Unit> = Result.success(Unit)
+        override suspend fun loadRequest(requestId: String): Result<BloodRequest> = Result.success(initial)
+        override suspend fun refreshDonorResponses(requestId: String): Result<Unit> = Result.success(Unit)
 
         override suspend fun refreshRequests(): Result<Unit> = Result.success(Unit)
         override suspend fun refreshNearbyRequests(bloodGroup: BloodGroup?, locationQuery: String): Result<Unit> = Result.success(Unit)

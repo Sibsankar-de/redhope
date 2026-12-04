@@ -66,6 +66,11 @@ export function createSettings(env: NodeJS.ProcessEnv = process.env) {
     env['OPENROUTER_TEXT_MODEL']?.trim() || 'openrouter/free';
   const OPENROUTER_TTS_MODEL =
     env['OPENROUTER_TTS_MODEL']?.trim() || 'fish-audio/s2.1-pro-free:free';
+  const TWILIO_AUTH_TOKEN = env['TWILIO_AUTH_TOKEN']?.trim() || '';
+  const PUBLIC_BASE_URL = (env['PUBLIC_BASE_URL']?.trim() || '').replace(
+    /\/+$/,
+    '',
+  );
   const AI_TIMEOUT_MS = parsePositiveInt(
     env['AI_TIMEOUT_MS'],
     15_000,
@@ -94,6 +99,8 @@ export function createSettings(env: NodeJS.ProcessEnv = process.env) {
     OPENROUTER_TEXT_MODEL,
     OPENROUTER_TTS_MODEL,
     AI_TIMEOUT_MS,
+    TWILIO_AUTH_TOKEN,
+    PUBLIC_BASE_URL,
   } as const;
 }
 

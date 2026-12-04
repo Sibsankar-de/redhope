@@ -27,6 +27,7 @@ import kotlinx.coroutines.launch
 
 enum class RequestsTab(val label: String) {
     MY_REQUESTS("My Requests"),
+    DONOR_ALERTS("Donor Alerts"),
     NEARBY_REQUESTS("Nearby Requests")
 }
 
@@ -84,18 +85,23 @@ class RequestsViewModel(
 
     val requests: StateFlow<List<BloodRequest>> = bloodRequestRepository.requests
     val nearbyRequests: StateFlow<List<BloodRequest>> = bloodRequestRepository.nearbyRequests
+    val matchedRequests: StateFlow<List<BloodRequest>> = bloodRequestRepository.matchedRequests
 
     private val _filterState = MutableStateFlow(NearbyRequestsFilterState())
     val filterState: StateFlow<NearbyRequestsFilterState> = _filterState.asStateFlow()
 
     private val _selectedRequestId = MutableStateFlow<String?>(null)
+
+    /** A request opened directly (e.g. from a notification) that is in no loaded list. */
+    private val _directlyLoadedRequest = MutableStateFlow<BloodRequest?>(null)
+
     val selectedRequest: StateFlow<BloodRequest?> = combine(
-        requests,
-        nearbyRequests,
+        combine(requests, matchedRequests, nearbyRequests) { mine, matched, nearby -> mine + matched + nearby },
+        _directlyLoadedRequest,
         _selectedRequestId
-    ) { mine, nearby, selectedId ->
+    ) { known, loaded, selectedId ->
         if (selectedId == null) null
-        else mine.firstOrNull { it.id == selectedId } ?: nearby.firstOrNull { it.id == selectedId }
+        else known.firstOrNull { it.id == selectedId } ?: loaded?.takeIf { it.id == selectedId }
     }.stateIn(scope, SharingStarted.Eagerly, null)
 
     private val _coordinationState = MutableStateFlow(CoordinationUiState())
@@ -110,6 +116,15 @@ class RequestsViewModel(
     init {
         refreshRequests()
         refreshNearbyRequests()
+        refreshMatchedRequests()
+    }
+
+    fun refreshMatchedRequests() {
+        scope.launch {
+            bloodRequestRepository.refreshMatchedRequests().onFailure { err ->
+                _errorMessage.value = err.message ?: "Unable to load donor alerts."
+            }
+        }
     }
 
     fun selectTab(tab: RequestsTab) {
@@ -149,12 +164,29 @@ class RequestsViewModel(
         _selectedRequestId.value = requestId
         _coordinationState.value = CoordinationUiState()
         scope.launch {
+            val isMine = requests.value.any { it.id == requestId }
+            val isKnown = isMine ||
+                matchedRequests.value.any { it.id == requestId } ||
+                nearbyRequests.value.any { it.id == requestId }
+            if (!isKnown) {
+                bloodRequestRepository.loadRequest(requestId)
+                    .onSuccess { _directlyLoadedRequest.value = it }
+                    .onFailure { err ->
+                        _coordinationState.update {
+                            it.copy(errorMessage = err.message ?: "Unable to open this request.")
+                        }
+                    }
+            }
             bloodRequestRepository.refreshRequestUpdates(requestId)
+            if (isMine) {
+                bloodRequestRepository.refreshDonorResponses(requestId)
+            }
         }
     }
 
     fun closeRequestDetail() {
         _selectedRequestId.value = null
+        _directlyLoadedRequest.value = null
     }
 
     fun onResponseStatusChange(status: DonorResponseStatus) {
@@ -198,6 +230,7 @@ class RequestsViewModel(
                             feedbackMessage = "Response recorded (${current.responseStatus.displayName})."
                         )
                     }
+                    bloodRequestRepository.refreshMatchedRequests()
                 },
                 onFailure = { err ->
                     _coordinationState.update {

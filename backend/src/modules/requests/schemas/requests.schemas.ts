@@ -7,6 +7,7 @@ import {
 } from '../../../common/schemas/common.schemas.js';
 import {
   BloodRequestStatus,
+  DistributionStatus,
   DonorResponseStatus,
   RequestUrgency,
   ResponseStatus,
@@ -66,6 +67,17 @@ export const listRequestsQuerySchema = locationSearchQuerySchema.extend({
   assignedToMe: booleanQueryFlag,
 });
 
+export const listRoutedRequestsQuerySchema = paginationQuerySchema.extend({
+  status: z
+    .enum([
+      DistributionStatus.NOTIFIED,
+      DistributionStatus.VIEWED,
+      DistributionStatus.ACCEPTED,
+      DistributionStatus.DECLINED,
+    ])
+    .optional(),
+});
+
 export const respondToRequestSchema = z.object({
   status: z.enum([
     ResponseStatus.ACCEPTED,
@@ -109,6 +121,7 @@ export const updateFulfilmentSchema = z.object({
 export type CreateRequestDto = z.infer<typeof createRequestSchema>;
 export type ListMyRequestsQuery = z.infer<typeof listMyRequestsQuerySchema>;
 export type ListRequestsQuery = z.infer<typeof listRequestsQuerySchema>;
+export type ListRoutedRequestsQuery = z.infer<typeof listRoutedRequestsQuerySchema>;
 export type RespondToRequestDto = z.infer<typeof respondToRequestSchema>;
 export type DistributeRequestDto = z.infer<typeof distributeRequestSchema>;
 export type DonorRespondDto = z.infer<typeof donorRespondSchema>;

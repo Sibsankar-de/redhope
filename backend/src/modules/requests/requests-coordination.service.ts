@@ -9,15 +9,14 @@ import { calculateDistanceKm } from '../../common/geo/haversine.js';
 import type { PaginationQuery } from '../../common/schemas/common.schemas.js';
 import {
   BloodRequestStatus,
-  DistributionStatus,
   DonorResponseStatus,
   NotificationType,
   UserRole,
-  VerificationStatus,
 } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { OrganizationAccessService } from '../organizations/organization-access.service.js';
+import { RequestDispatchService } from './dispatch/request-dispatch.service.js';
 import type {
   CreateRequestMessageDto,
   CreateRequestUpdateDto,
@@ -26,181 +25,32 @@ import type {
   UpdateFulfilmentDto,
 } from './schemas/requests.schemas.js';
 
+const DONOR_RESPONSE_SUMMARY: Record<DonorRespondDto['status'], (donorName: string) => string> = {
+  [DonorResponseStatus.ACCEPTED]: (name) => `Donor ${name} can donate`,
+  [DonorResponseStatus.DECLINED]: (name) => `Donor ${name} can't donate this time`,
+  [DonorResponseStatus.COMPLETED]: (name) => `Donor ${name} has donated`,
+};
+
 @Injectable()
 export class RequestsCoordinationService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly notifications: NotificationsService,
     private readonly orgAccess: OrganizationAccessService,
+    private readonly dispatcher: RequestDispatchService,
   ) {}
 
-  async distributeRequest(
-    requestId: string,
-    dto: DistributeRequestDto = { notifyDonors: true, radiusKm: 25 },
-  ) {
-    const request = await this.prisma.bloodRequest.findUnique({
-      where: { id: requestId },
-      select: {
-        id: true,
-        bloodGroup: true,
-        unitsRequired: true,
-        urgency: true,
-        city: true,
-        state: true,
-        latitude: true,
-        longitude: true,
-        targetOrganizationId: true,
-        status: true,
-      },
+  /** Manually (re-)routes a request; only organizations and donors not reached before are alerted. */
+  async distributeRequest(requestId: string, dto: DistributeRequestDto) {
+    const result = await this.dispatcher.dispatch(requestId, {
+      radiusKm: dto.radiusKm,
+      organizationIds: dto.organizationIds,
+      donorPolicy: dto.notifyDonors ? 'ALWAYS' : 'NEVER',
     });
-
-    if (!request) {
-      throw new NotFoundException('Blood request not found');
+    if (!result) {
+      throw new BadRequestException('Only open blood requests can be distributed');
     }
-
-    if (request.status === BloodRequestStatus.CANCELLED) {
-      throw new BadRequestException('Cannot distribute a cancelled request');
-    }
-
-    const orgWhere = dto.organizationIds?.length
-      ? {
-          id: { in: dto.organizationIds },
-          verificationStatus: VerificationStatus.VERIFIED,
-        }
-      : {
-          verificationStatus: VerificationStatus.VERIFIED,
-          city: { equals: request.city, mode: 'insensitive' as const },
-        };
-
-    const candidateOrgs = await this.prisma.organization.findMany({
-      where: orgWhere,
-      select: {
-        id: true,
-        ownerId: true,
-        name: true,
-        latitude: true,
-        longitude: true,
-      },
-    });
-
-    const hasReqCoords =
-      request.latitude !== null && request.longitude !== null;
-
-    const matchedOrgs = candidateOrgs.filter((org) => {
-      if (dto.organizationIds?.length) return true;
-      if (org.id === request.targetOrganizationId) return true;
-      if (!hasReqCoords || org.latitude === null || org.longitude === null) {
-        return true;
-      }
-      const dist = calculateDistanceKm(
-        request.latitude!,
-        request.longitude!,
-        org.latitude,
-        org.longitude,
-      );
-      return dist <= dto.radiusKm;
-    });
-
-    let distributedOrgCount = 0;
-    for (const org of matchedOrgs) {
-      await this.prisma.bloodRequestDistribution.upsert({
-        where: {
-          requestId_organizationId: {
-            requestId: request.id,
-            organizationId: org.id,
-          },
-        },
-        create: {
-          requestId: request.id,
-          organizationId: org.id,
-          status: DistributionStatus.NOTIFIED,
-        },
-        update: {},
-      });
-      distributedOrgCount += 1;
-
-      await this.notifications.notifyUser({
-        userId: org.ownerId,
-        type: NotificationType.DONOR_REQUEST_ALERT,
-        title: `${request.urgency} blood request (${request.bloodGroup})`,
-        message: `${request.unitsRequired} unit(s) needed in ${request.city}, ${request.state}.`,
-        referenceId: request.id,
-      });
-    }
-
-    let notifiedDonorCount = 0;
-    if (dto.notifyDonors) {
-      const candidateDonors = await this.prisma.donor.findMany({
-        where: {
-          bloodGroup: request.bloodGroup,
-          isAvailable: true,
-          ...(hasReqCoords
-            ? {}
-            : { city: { equals: request.city, mode: 'insensitive' as const } }),
-        },
-        select: {
-          id: true,
-          userId: true,
-          city: true,
-          latitude: true,
-          longitude: true,
-        },
-      });
-
-      const matchedDonors = candidateDonors.filter((donor) => {
-        if (!hasReqCoords) return true;
-        if (donor.latitude !== null && donor.longitude !== null) {
-          return (
-            calculateDistanceKm(
-              request.latitude!,
-              request.longitude!,
-              donor.latitude,
-              donor.longitude,
-            ) <= dto.radiusKm
-          );
-        }
-        return (
-          donor.city !== null &&
-          donor.city.toLowerCase() === request.city.toLowerCase()
-        );
-      });
-
-      for (const donor of matchedDonors) {
-        await this.prisma.donorRequestResponse.upsert({
-          where: {
-            requestId_donorId: {
-              requestId: request.id,
-              donorId: donor.id,
-            },
-          },
-          create: {
-            requestId: request.id,
-            donorId: donor.id,
-            status: DonorResponseStatus.NOTIFIED,
-          },
-          update: {},
-        });
-
-        if (donor.userId) {
-          const sent = await this.notifications.notifyUser({
-            userId: donor.userId,
-            type: NotificationType.DONOR_REQUEST_ALERT,
-            title: `Urgent ${request.bloodGroup} blood needed nearby`,
-            message: `${request.unitsRequired} unit(s) needed in ${request.city}. Tap to respond if you can donate.`,
-            referenceId: request.id,
-          });
-          if (sent) {
-            notifiedDonorCount += 1;
-          }
-        }
-      }
-    }
-
-    return {
-      requestId: request.id,
-      distributedOrgCount,
-      notifiedDonorCount,
-    };
+    return result;
   }
 
   async findMatchingDonors(
@@ -373,15 +223,23 @@ export class RequestsCoordinationService {
       },
     });
 
+    const summary = DONOR_RESPONSE_SUMMARY[dto.status](donor.fullName);
+    const details = dto.message ? ` Message: ${dto.message}` : '';
     await this.notifications.notifyUser({
       userId: request.requesterId,
       type: NotificationType.DONOR_RESPONSE,
-      title: `Donor ${donor.fullName} responded (${dto.status})`,
-      message: dto.message
-        ? `${donor.bloodGroup} donor response: ${dto.message}`
-        : `${donor.bloodGroup} donor updated response to ${dto.status}.`,
+      title: summary,
+      message: `${donor.bloodGroup} donor.${details}`,
       referenceId: request.id,
     });
+
+    if (dto.status !== DonorResponseStatus.DECLINED) {
+      await this.dispatcher.notifyRoutedOrganizations(request.id, {
+        type: NotificationType.DONOR_RESPONSE,
+        title: summary,
+        message: `A ${donor.bloodGroup} donor responded to a request routed to you.${details}`,
+      });
+    }
 
     return response;
   }

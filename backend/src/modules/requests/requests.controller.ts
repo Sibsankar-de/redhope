@@ -20,6 +20,7 @@ import {
 } from '../../common/schemas/common.schemas.js';
 import { UserRole } from '../../generated/prisma/client.js';
 import { RequestsCoordinationService } from './requests-coordination.service.js';
+import { RequestRoutingService } from './request-routing.service.js';
 import { RequestsService } from './requests.service.js';
 import {
   createRequestMessageSchema,
@@ -29,6 +30,7 @@ import {
   donorRespondSchema,
   listMyRequestsQuerySchema,
   listRequestsQuerySchema,
+  listRoutedRequestsQuerySchema,
   respondToRequestSchema,
   updateFulfilmentSchema,
   type CreateRequestDto,
@@ -38,6 +40,7 @@ import {
   type DonorRespondDto,
   type ListMyRequestsQuery,
   type ListRequestsQuery,
+  type ListRoutedRequestsQuery,
   type RespondToRequestDto,
   type UpdateFulfilmentDto,
 } from './schemas/requests.schemas.js';
@@ -47,6 +50,7 @@ export class RequestsController {
   constructor(
     private readonly requestsService: RequestsService,
     private readonly coordinationService: RequestsCoordinationService,
+    private readonly routingService: RequestRoutingService,
   ) {}
 
   @Post()
@@ -78,6 +82,15 @@ export class RequestsController {
     @Query({ schema: paginationQuerySchema }) query: PaginationQuery,
   ) {
     return this.coordinationService.listDonorMatchedRequests(user.id, query);
+  }
+
+  @Roles(UserRole.ORGANIZATION)
+  @Get('routed')
+  listRoutedRequests(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Query({ schema: listRoutedRequestsQuerySchema }) query: ListRoutedRequestsQuery,
+  ) {
+    return this.routingService.listRoutedRequests(actor, query);
   }
 
   @Public()
@@ -139,6 +152,14 @@ export class RequestsController {
     @Param('id', { schema: idParamSchema }) id: string,
   ) {
     return this.coordinationService.findMatchingDonors(actor, id);
+  }
+
+  @Get(':id/donor-responses')
+  listDonorResponses(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('id', { schema: idParamSchema }) id: string,
+  ) {
+    return this.routingService.listDonorResponses(actor, id);
   }
 
   @Post(':id/donor-respond')

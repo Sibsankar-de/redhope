@@ -130,6 +130,25 @@ data class ContextualInsight(
     val target: JyotiNavigationTarget
 )
 
+enum class JyotiActionStatus {
+    RUNNING,
+    DONE,
+    FAILED,
+    NEEDS_CONFIRMATION;
+
+    companion object {
+        fun fromApiValue(value: String): JyotiActionStatus =
+            entries.firstOrNull { it.name.equals(value, ignoreCase = true) } ?: RUNNING
+    }
+}
+
+/** Something Jyoti did while answering, described in user-facing words. */
+data class JyotiAgentAction(
+    val id: String,
+    val label: String,
+    val status: JyotiActionStatus
+)
+
 data class JyotiMessage(
     val id: String,
     val isFromUser: Boolean,
@@ -141,5 +160,10 @@ data class JyotiMessage(
     val matchedOrganizations: List<Organization> = emptyList(),
     val recommendedCamps: List<CampRecommendation> = emptyList(),
     val actions: List<JyotiActionChip> = emptyList(),
-    val isDisclaimerVisible: Boolean = false
+    val isDisclaimerVisible: Boolean = false,
+    val agentActions: List<JyotiAgentAction> = emptyList(),
+    /** From the first action starting to the last one finishing; null while any is running. */
+    val actionsDurationMillis: Long? = null,
+    /** True while the reply is still being generated. */
+    val isStreaming: Boolean = false
 )

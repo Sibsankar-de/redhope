@@ -4,7 +4,12 @@ import * as React from "react";
 import { ClipboardList } from "lucide-react";
 import { toast } from "sonner";
 import { AuthNotice } from "@/components/auth-notice";
-import { RequestStatusBadge, UrgencyBadge } from "@/components/status-badge";
+import {
+  InventoryMatchBadge,
+  RequestStatusBadge,
+  RoutingStatusBadge,
+  UrgencyBadge,
+} from "@/components/status-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -39,6 +44,7 @@ import {
   type BloodRequest,
   type RequestUrgency,
   type ResponseStatus,
+  type RoutedRequest,
 } from "@/domain/types";
 import {
   getQueryErrorMessage,
@@ -47,15 +53,19 @@ import {
 import {
   setActiveRequestId,
   setGroupFilter,
+  setScope,
   setSearchQuery,
   setSortMode,
   setStatusFilter,
   setUrgencyFilter,
   useListRequestsQuery,
+  useListRoutedRequestsQuery,
   useRespondToRequestMutation,
+  type RequestScope,
   type RequestSortMode,
 } from "@/store/features/requests/requests-slice";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
+import { DonorResponsesPanel } from "./donor-responses-panel";
 import { RequestCoordinationPanel } from "./request-coordination-panel";
 
 const URGENCY_WEIGHT: Record<RequestUrgency, number> = {
@@ -70,9 +80,15 @@ function getOfferedUnits(req: BloodRequest): number {
     .reduce((sum, r) => sum + r.unitsOffered, 0);
 }
 
+const SCOPE_LABELS: Record<RequestScope, string> = {
+  routed: "Routed to us",
+  all: "All requests",
+};
+
 export function RequestManager() {
   const dispatch = useAppDispatch();
   const {
+    scope,
     statusFilter,
     urgencyFilter,
     groupFilter,
@@ -81,16 +97,32 @@ export function RequestManager() {
     activeRequestId,
   } = useAppSelector((state) => state.requests);
 
-  const { data: requestsData, error: loadError } = useListRequestsQuery({
-    status: statusFilter === "all" ? undefined : statusFilter,
-  });
+  const { data: requestsData, error: allError } = useListRequestsQuery(
+    { status: statusFilter === "all" ? undefined : statusFilter },
+    { skip: scope !== "all" },
+  );
+  const { data: routedData, error: routedError } = useListRoutedRequestsQuery(
+    undefined,
+    { skip: scope !== "routed" },
+  );
+  const loadError = scope === "routed" ? routedError : allError;
   const [respondToRequest, { isLoading: submitting }] =
     useRespondToRequestMutation();
 
-  const requests = React.useMemo(
-    () => requestsData?.items ?? [],
-    [requestsData],
+  const routingByRequestId = React.useMemo(
+    () =>
+      new Map<string, RoutedRequest>(
+        (routedData?.items ?? []).map((item) => [item.request.id, item]),
+      ),
+    [routedData],
   );
+  const requests = React.useMemo(() => {
+    if (scope === "all") return requestsData?.items ?? [];
+    const routed = (routedData?.items ?? []).map((item) => item.request);
+    return statusFilter === "all"
+      ? routed
+      : routed.filter((req) => req.status === statusFilter);
+  }, [scope, requestsData, routedData, statusFilter]);
   const [decision, setDecision] = React.useState<ResponseStatus>("ACCEPTED");
   const [unitsOffered, setUnitsOffered] = React.useState<string>("1");
   const [message, setMessage] = React.useState<string>("");
@@ -183,6 +215,19 @@ export function RequestManager() {
 
         <div className="rounded-sm border border-border bg-surface p-3 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1" role="group" aria-label="Request scope">
+              {(Object.keys(SCOPE_LABELS) as RequestScope[]).map((value) => (
+                <Button
+                  key={value}
+                  size="sm"
+                  variant={scope === value ? "secondary" : "ghost"}
+                  aria-pressed={scope === value}
+                  onClick={() => dispatch(setScope(value))}
+                >
+                  {SCOPE_LABELS[value]}
+                </Button>
+              ))}
+            </div>
             <div className="text-xs font-mono text-muted-foreground">
               SHOWING {filteredRequests.length} OF {requests.length} REQUESTS
             </div>
@@ -287,6 +332,7 @@ export function RequestManager() {
               (r) => r.status !== "REJECTED",
             ).length;
             const isSelected = activeRequestId === req.id;
+            const routed = routingByRequestId.get(req.id);
 
             return (
               <Card
@@ -320,11 +366,27 @@ export function RequestManager() {
                       </p>
                     </div>
 
-                    <div className="flex items-center gap-2 shrink-0">
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      <InventoryMatchBadge status={req.inventoryMatch} />
                       <UrgencyBadge urgency={req.urgency} />
                       <RequestStatusBadge status={req.status} />
                     </div>
                   </div>
+
+                  {routed ? (
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-border pt-3 text-xs font-mono text-muted-foreground">
+                      <RoutingStatusBadge status={routed.routing.status} />
+                      <span>
+                        YOUR STOCK: {routed.routing.compatibleUnits} COMPATIBLE
+                        UNIT{routed.routing.compatibleUnits === 1 ? "" : "S"}
+                      </span>
+                      <span>
+                        DONORS: {routed.donors.alerted} ALERTED ·{" "}
+                        {routed.donors.accepted + routed.donors.completed} CAN
+                        DONATE
+                      </span>
+                    </div>
+                  ) : null}
 
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between text-xs font-mono">
@@ -492,7 +554,10 @@ export function RequestManager() {
         </Card>
 
         {selectedRequest ? (
-          <RequestCoordinationPanel request={selectedRequest} />
+          <>
+            <DonorResponsesPanel request={selectedRequest} />
+            <RequestCoordinationPanel request={selectedRequest} />
+          </>
         ) : null}
       </div>
     </div>

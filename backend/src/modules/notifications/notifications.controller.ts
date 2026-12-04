@@ -1,8 +1,19 @@
-import { Body, Controller, Get, Param, Patch, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  Patch,
+  Query,
+  Sse,
+  type MessageEvent,
+} from '@nestjs/common';
+import type { Observable } from 'rxjs';
 import { CurrentUser } from '../../common/auth/auth.decorators.js';
 import type { AuthenticatedUser } from '../../common/auth/auth.types.js';
 import { idParamSchema } from '../../common/schemas/common.schemas.js';
 import { NotificationsService } from './notifications.service.js';
+import { RealtimePushGateway } from './push/realtime-push.gateway.js';
 import {
   listNotificationsQuerySchema,
   updateNotificationPreferencesSchema,
@@ -12,7 +23,16 @@ import {
 
 @Controller('api/v1/notifications')
 export class NotificationsController {
-  constructor(private readonly notificationsService: NotificationsService) {}
+  constructor(
+    private readonly notificationsService: NotificationsService,
+    private readonly realtimePush: RealtimePushGateway,
+  ) {}
+
+  /** Live in-app push: one `notification` event per new notification for the signed-in user. */
+  @Sse('stream')
+  stream(@CurrentUser() user: AuthenticatedUser): Observable<MessageEvent> {
+    return this.realtimePush.stream(user.id);
+  }
 
   @Get('preferences')
   getPreferences(@CurrentUser() user: AuthenticatedUser) {

@@ -8,6 +8,7 @@ import com.redhope.app.domain.model.BloodRequest
 import com.redhope.app.domain.model.DonorRegistration
 import com.redhope.app.domain.model.DonorResponseStatus
 import com.redhope.app.domain.model.Gender
+import com.redhope.app.domain.model.InventoryMatch
 import com.redhope.app.domain.model.NotificationCategory
 import com.redhope.app.domain.model.Organization
 import com.redhope.app.domain.model.OrganizationType
@@ -286,7 +287,32 @@ data class BloodRequestDto(
     val notes: String? = null,
     val createdAt: String = "",
     val distanceKm: Double? = null,
-    val responses: List<BloodRequestResponseDto> = emptyList()
+    val responses: List<BloodRequestResponseDto> = emptyList(),
+    val inventoryMatch: String? = null,
+    /** Present on donor-matched listings: the signed-in donor's own response. */
+    val donorResponses: List<OwnDonorResponseDto> = emptyList()
+)
+
+@Serializable
+data class OwnDonorResponseDto(
+    val status: String
+)
+
+@Serializable
+data class DonorResponseSummaryDto(
+    val fullName: String,
+    val bloodGroup: String,
+    val city: String? = null,
+    val phone: String? = null
+)
+
+@Serializable
+data class DonorResponseDto(
+    val id: String,
+    val status: String,
+    val message: String? = null,
+    val respondedAt: String? = null,
+    val donor: DonorResponseSummaryDto
 )
 
 @Serializable
@@ -423,7 +449,28 @@ fun BloodRequestDto.toDomain(): BloodRequest {
         matchedOrganizationName = matchedOrg,
         unitsFulfilled = resolvedFulfilled,
         distanceKm = distanceKm,
-        responders = orgResponders
+        responders = orgResponders,
+        myDonorResponse = donorResponses.firstNotNullOfOrNull { respondedStatusOf(it.status) },
+        inventoryMatch = InventoryMatch.fromApiValue(inventoryMatch)
+    )
+}
+
+/** Null for responses the donor has not acted on yet (only alerted, or withdrawn). */
+private fun respondedStatusOf(apiStatus: String): DonorResponseStatus? =
+    DonorResponseStatus.entries.firstOrNull { it.apiValue.equals(apiStatus, ignoreCase = true) }
+
+/** Donors who have not answered yet are not responders. */
+fun DonorResponseDto.toResponderOrNull(): RequestResponder? {
+    val responded = respondedStatusOf(status) ?: return null
+    return RequestResponder(
+        id = id,
+        responderName = donor.fullName,
+        responderType = ResponderType.DONOR,
+        status = responded,
+        unitsCommitted = if (responded == DonorResponseStatus.DECLINED) 0 else 1,
+        message = message.orEmpty(),
+        contactPhone = donor.phone.orEmpty(),
+        respondedAtLabel = respondedAt?.take(10) ?: "Recent"
     )
 }
 

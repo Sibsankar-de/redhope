@@ -27,6 +27,14 @@ enum DonorResponseStatus {
   CANCELLED
 }
 
+/// Whether nearby organizations held enough compatible stock when the request was dispatched.
+enum InventoryMatchStatus {
+  PENDING
+  AVAILABLE
+  PARTIAL
+  UNAVAILABLE
+}
+
 enum DistributionStatus {
   NOTIFIED
   VIEWED
@@ -58,6 +66,8 @@ model BloodRequest {
   verifiedByOrgId      String?
   verifiedAt           DateTime?
   isFlagged            Boolean            @default(false)
+  inventoryMatch       InventoryMatchStatus @default(PENDING)
+  dispatchedAt         DateTime?
   createdAt            DateTime           @default(now())
   updatedAt            DateTime           @updatedAt
 
@@ -73,6 +83,7 @@ model BloodRequest {
   @@index([status, bloodGroup])
   @@index([city])
   @@index([requesterId])
+  @@index([inventoryMatch, status])
 }
 
 model BloodRequestResponse {
@@ -115,6 +126,8 @@ model BloodRequestDistribution {
   status         DistributionStatus @default(NOTIFIED)
   notifiedAt     DateTime           @default(now())
   respondedAt    DateTime?
+  /// Compatible units this organization held when the request was routed to it.
+  compatibleUnits Int               @default(0)
 
   request      BloodRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)

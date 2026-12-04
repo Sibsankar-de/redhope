@@ -1,0 +1,38 @@
+enum PhoneCallStatus {
+  IN_PROGRESS
+  COMPLETED
+}
+
+/// One inbound voice call handled by the Jyoti phone agent. `userId` is set
+/// when the caller's number matches exactly one user or they register mid-call.
+model PhoneCallSession {
+  id          String          @id @default(cuid())
+  callSid     String          @unique
+  callerPhone String
+  userId      String?
+  language    String          @default("en")
+  city        String?
+  state       String?
+  status      PhoneCallStatus @default(IN_PROGRESS)
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  user  User?           @relation(fields: [userId], references: [id], onDelete: SetNull)
+  turns PhoneCallTurn[]
+
+  @@index([callerPhone, createdAt])
+  @@index([userId])
+}
+
+model PhoneCallTurn {
+  id        String        @id @default(cuid())
+  sessionId String
+  role      AiMessageRole
+  content   String
+  metadata  Json?
+  createdAt DateTime      @default(now())
+
+  session PhoneCallSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId, createdAt])
+}

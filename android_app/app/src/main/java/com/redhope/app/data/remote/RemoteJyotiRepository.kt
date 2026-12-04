@@ -3,14 +3,20 @@ package com.redhope.app.data.remote
 import android.util.Base64
 import com.redhope.app.data.local.LocalJyotiStore
 import com.redhope.app.data.remote.dto.JyotiChatRequestDto
-import com.redhope.app.data.remote.dto.JyotiChatResponseDto
 import com.redhope.app.data.remote.dto.JyotiConversationDetailDto
 import com.redhope.app.data.remote.dto.JyotiConversationListResponseDto
+import com.redhope.app.data.remote.dto.JyotiStreamActionDto
+import com.redhope.app.data.remote.dto.JyotiStreamDeltaDto
+import com.redhope.app.data.remote.dto.JyotiStreamDoneDto
+import com.redhope.app.data.remote.dto.JyotiStreamErrorDto
+import com.redhope.app.data.remote.dto.JyotiStreamRoomDto
 import com.redhope.app.data.remote.dto.JyotiUserContextDto
 import com.redhope.app.data.remote.dto.JyotiVoiceChatResponseDto
 import com.redhope.app.domain.jyoti.JyotiNlpParser
 import com.redhope.app.domain.model.ExtractedBloodRequest
 import com.redhope.app.domain.model.JyotiActionChip
+import com.redhope.app.domain.model.JyotiActionStatus
+import com.redhope.app.domain.model.JyotiAgentAction
 import com.redhope.app.domain.model.JyotiConversationSummary
 import com.redhope.app.domain.model.JyotiIntent
 import com.redhope.app.domain.model.JyotiLanguage
@@ -29,6 +35,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.serialization.encodeToString
 import java.io.IOException
 import java.util.UUID
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 
 class RemoteJyotiRepository(
     private val apiClient: ApiClient,
@@ -75,60 +83,118 @@ class RemoteJyotiRepository(
             timestampLabel = "Just now",
             language = currentLang
         )
-        _messages.update { it + userMessage }
+        var replyId = "streaming-${UUID.randomUUID()}"
+        val pendingReply = JyotiMessage(
+            id = replyId,
+            isFromUser = false,
+            text = "",
+            timestampLabel = "Just now",
+            language = currentLang,
+            isStreaming = true
+        )
+        _messages.update { it + userMessage + pendingReply }
 
-        val remoteResult = runCatching {
-            val payload = apiClient.json.encodeToString(
-                JyotiChatRequestDto(
-                    conversationId = _activeConversationId.value,
-                    message = trimmed,
-                    language = currentLang.code,
-                    city = userContext.userCity.ifBlank { null },
-                    userContext = JyotiUserContextDto(
-                        name = userContext.userName.ifBlank { null },
-                        age = userContext.age,
-                        gender = userContext.gender,
-                        bloodGroup = userContext.userBloodGroup?.apiValue,
-                        city = userContext.userCity.ifBlank { null },
-                        district = userContext.userDistrict.ifBlank { null },
-                        state = userContext.userState.ifBlank { null },
-                        isDonorAvailable = userContext.isDonorAvailable,
-                        daysUntilEligible = userContext.daysUntilEligible,
-                        currentScreen = userContext.currentScreen
+        fun updateReply(transform: (JyotiMessage) -> JyotiMessage) {
+            _messages.update { items -> items.map { if (it.id == replyId) transform(it) else it } }
+        }
+
+        val streamed = runCatching {
+            var completed = false
+            var actionsStarted: TimeMark? = null
+            val payload = buildChatPayload(trimmed, currentLang, userContext)
+            apiClient.eventStream("/api/v1/ai/chat/stream", payload).collect { event ->
+                when (event.event) {
+                    "room" -> rememberConversation(
+                        apiClient.json.decodeFromString<JyotiStreamRoomDto>(event.data).conversationId
                     )
-                )
-            )
-            val raw = apiClient.post("/api/v1/ai/chat", payload)
-            val dto = apiClient.json.decodeFromString<JyotiChatResponseDto>(raw)
-            if (!dto.conversationId.isNullOrBlank()) {
-                _activeConversationId.value = dto.conversationId
-                localStore?.saveConversationId(dto.conversationId)
+                    "action" -> {
+                        val dto = apiClient.json.decodeFromString<JyotiStreamActionDto>(event.data)
+                        val action = JyotiAgentAction(dto.id, dto.label, JyotiActionStatus.fromApiValue(dto.status))
+                        val startedAt = actionsStarted ?: TimeSource.Monotonic.markNow().also { actionsStarted = it }
+                        updateReply { reply ->
+                            val known = reply.agentActions.any { it.id == action.id }
+                            val actions = if (known) {
+                                reply.agentActions.map { if (it.id == action.id) action else it }
+                            } else {
+                                reply.agentActions + action
+                            }
+                            reply.copy(
+                                agentActions = actions,
+                                actionsDurationMillis = startedAt.elapsedNow().inWholeMilliseconds
+                                    .takeIf { actions.none { it.status == JyotiActionStatus.RUNNING } }
+                            )
+                        }
+                    }
+                    "delta" -> {
+                        val delta = apiClient.json.decodeFromString<JyotiStreamDeltaDto>(event.data).text
+                        updateReply { it.copy(text = it.text + delta) }
+                    }
+                    "done" -> {
+                        val done = apiClient.json.decodeFromString<JyotiStreamDoneDto>(event.data)
+                        rememberConversation(done.conversationId)
+                        updateReply {
+                            it.copy(
+                                id = done.messageId,
+                                isStreaming = false,
+                                intent = mapBackendIntent(done.intent) ?: JyotiIntent.GENERAL_HELP,
+                                actions = listOfNotNull(mapNavigationAction(done.navigationTarget)),
+                                isDisclaimerVisible = !done.disclaimer.isNullOrBlank()
+                            )
+                        }
+                        replyId = done.messageId
+                        completed = true
+                    }
+                    "error" -> throw IOException(
+                        apiClient.json.decodeFromString<JyotiStreamErrorDto>(event.data).message
+                    )
+                }
             }
-
-            val resolvedIntent = mapBackendIntent(dto.intent) ?: JyotiIntent.GENERAL_HELP
-            val remoteAction = mapNavigationAction(dto.navigationTarget)
-            val actions = listOfNotNull(remoteAction)
-
-            JyotiMessage(
-                id = dto.messageId?.takeIf { it.isNotBlank() } ?: UUID.randomUUID().toString(),
-                isFromUser = false,
-                text = dto.reply,
-                timestampLabel = "Just now",
-                language = currentLang,
-                intent = resolvedIntent,
-                actions = actions,
-                isDisclaimerVisible = !dto.disclaimer.isNullOrBlank()
-            )
+            check(completed) { "The reply ended before it was complete." }
+            _messages.value.first { it.id == replyId }
         }
 
-        val finalReply = remoteResult.getOrElse {
-            return Result.failure(IllegalStateException("Something went wrong."))
-        }
-
-        _messages.update { it + finalReply }
-        localStore?.saveMessages(_messages.value)
-        return Result.success(finalReply)
+        return streamed.fold(
+            onSuccess = { reply ->
+                localStore?.saveMessages(_messages.value)
+                Result.success(reply)
+            },
+            onFailure = {
+                _messages.update { items -> items.filterNot { it.id == replyId } }
+                Result.failure(IllegalStateException("Something went wrong."))
+            }
+        )
     }
+
+    private fun rememberConversation(conversationId: String) {
+        if (conversationId.isBlank()) return
+        _activeConversationId.value = conversationId
+        localStore?.saveConversationId(conversationId)
+    }
+
+    private fun buildChatPayload(
+        message: String,
+        language: JyotiLanguage,
+        userContext: JyotiUserContext
+    ): String = apiClient.json.encodeToString(
+        JyotiChatRequestDto(
+            conversationId = _activeConversationId.value,
+            message = message,
+            language = language.code,
+            city = userContext.userCity.ifBlank { null },
+            userContext = JyotiUserContextDto(
+                name = userContext.userName.ifBlank { null },
+                age = userContext.age,
+                gender = userContext.gender,
+                bloodGroup = userContext.userBloodGroup?.apiValue,
+                city = userContext.userCity.ifBlank { null },
+                district = userContext.userDistrict.ifBlank { null },
+                state = userContext.userState.ifBlank { null },
+                isDonorAvailable = userContext.isDonorAvailable,
+                daysUntilEligible = userContext.daysUntilEligible,
+                currentScreen = userContext.currentScreen
+            )
+        )
+    )
 
     override suspend fun sendVoiceMessage(
         text: String,
@@ -150,32 +216,9 @@ class RemoteJyotiRepository(
         _messages.update { it + userMessage }
 
         val remoteResult = runCatching {
-            val payload = apiClient.json.encodeToString(
-                JyotiChatRequestDto(
-                    conversationId = _activeConversationId.value,
-                    message = trimmed,
-                    language = currentLang.code,
-                    city = userContext.userCity.ifBlank { null },
-                    userContext = JyotiUserContextDto(
-                        name = userContext.userName.ifBlank { null },
-                        age = userContext.age,
-                        gender = userContext.gender,
-                        bloodGroup = userContext.userBloodGroup?.apiValue,
-                        city = userContext.userCity.ifBlank { null },
-                        district = userContext.userDistrict.ifBlank { null },
-                        state = userContext.userState.ifBlank { null },
-                        isDonorAvailable = userContext.isDonorAvailable,
-                        daysUntilEligible = userContext.daysUntilEligible,
-                        currentScreen = userContext.currentScreen
-                    )
-                )
-            )
+            val payload = buildChatPayload(trimmed, currentLang, userContext)
             val streamed = apiClient.postBinary("/api/v1/ai/voice-chat/stream", payload)
-            val convId = streamed.headers["x-conversation-id"]
-            if (!convId.isNullOrBlank()) {
-                _activeConversationId.value = convId
-                localStore?.saveConversationId(convId)
-            }
+            streamed.headers["x-conversation-id"]?.let(::rememberConversation)
             val replyText = streamed.headers["x-reply-text"]
                 ?.let { encoded ->
                     runCatching { String(Base64.decode(encoded, Base64.DEFAULT), Charsets.UTF_8) }.getOrNull()
