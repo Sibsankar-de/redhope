@@ -13,6 +13,19 @@ export const languageSchema = z
   .transform((val) => val.toLowerCase().slice(0, 2))
   .default('en');
 
+export const chatUserContextSchema = z.object({
+  name: z.string().trim().max(120).optional(),
+  age: z.coerce.number().int().min(1).max(120).optional(),
+  gender: z.string().trim().max(40).optional(),
+  bloodGroup: z.string().trim().max(20).optional(),
+  city: z.string().trim().max(100).optional(),
+  district: z.string().trim().max(100).optional(),
+  state: z.string().trim().max(100).optional(),
+  isDonorAvailable: z.boolean().optional(),
+  daysUntilEligible: z.coerce.number().int().min(0).optional(),
+  currentScreen: z.string().trim().max(60).optional(),
+});
+
 export const chatSchema = z.object({
   conversationId: z.string().trim().min(1).optional(),
   message: z.string().trim().min(1).max(2000),
@@ -20,6 +33,7 @@ export const chatSchema = z.object({
   city: z.string().trim().min(1).max(100).optional(),
   latitude: z.coerce.number().min(-90).max(90).optional(),
   longitude: z.coerce.number().min(-180).max(180).optional(),
+  userContext: chatUserContextSchema.optional(),
 });
 
 export type ChatDto = z.infer<typeof chatSchema>;

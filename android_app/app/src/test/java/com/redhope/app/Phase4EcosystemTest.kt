@@ -25,6 +25,7 @@ import com.redhope.app.domain.model.RequestStatus
 import com.redhope.app.domain.model.RequestUrgency
 import com.redhope.app.domain.model.ShareableDonorBadgeFormatter
 import com.redhope.app.domain.model.SubmitFeedbackInput
+import com.redhope.app.domain.model.ThemeMode
 import com.redhope.app.domain.model.VerificationTier
 import com.redhope.app.domain.model.VerifiedDonorTier
 import com.redhope.app.domain.model.VolunteerRole
@@ -152,8 +153,17 @@ class Phase4EcosystemTest {
 
         vm.updateRuralLowBandwidthMode(true)
         vm.updatePreferredLanguage(JyotiLanguage.KANNADA)
+        assertEquals(JyotiLanguage.KANNADA, vm.preferences.value.effectiveJyotiLanguage)
+        vm.updateDefaultJyotiLanguage(JyotiLanguage.HINDI)
+        assertEquals(JyotiLanguage.HINDI, vm.preferences.value.effectiveJyotiLanguage)
+        vm.updateDefaultJyotiLanguage(null)
+        assertEquals(JyotiLanguage.KANNADA, vm.preferences.value.effectiveJyotiLanguage)
+        vm.updateThemeMode(ThemeMode.DARK)
         assertTrue(vm.preferences.value.ruralLowBandwidthMode)
         assertEquals(JyotiLanguage.KANNADA, vm.preferences.value.preferredLanguage)
+        assertEquals(ThemeMode.DARK, vm.preferences.value.themeMode)
+        assertEquals(ThemeMode.LIGHT, ThemeMode.fromStorageValue("light"))
+        assertEquals(ThemeMode.SYSTEM, ThemeMode.fromStorageValue("unknown"))
     }
 
     @Test

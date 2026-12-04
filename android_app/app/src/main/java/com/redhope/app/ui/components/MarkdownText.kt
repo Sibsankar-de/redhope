@@ -1,6 +1,8 @@
 package com.redhope.app.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -8,6 +10,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -35,6 +39,7 @@ private sealed interface MarkdownBlock {
     data class NumberedItem(val number: String, val text: String) : MarkdownBlock
     data class Blockquote(val text: String) : MarkdownBlock
     data class CodeBlock(val code: String) : MarkdownBlock
+    data class Table(val headers: List<String>, val rows: List<List<String>>) : MarkdownBlock
     data object Divider : MarkdownBlock
 }
 
@@ -159,6 +164,68 @@ fun MarkdownText(
                     }
                 }
 
+                is MarkdownBlock.Table -> {
+                    val colCount = maxOf(
+                        block.headers.size,
+                        block.rows.maxOfOrNull { it.size } ?: 0
+                    ).coerceAtLeast(1)
+                    val borderColor = MaterialTheme.colorScheme.outlineVariant
+                    val headerBg = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
+                    Surface(
+                        shape = MaterialTheme.shapes.small,
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, borderColor),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 2.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier.horizontalScroll(rememberScrollState())
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .background(headerBg)
+                                    .padding(horizontal = RedHopeSpacing.xs, vertical = 6.dp)
+                            ) {
+                                for (col in 0 until colCount) {
+                                    val cell = block.headers.getOrElse(col) { "" }
+                                    Text(
+                                        text = parseInlineMarkdown(cell, primaryColor, codeBackground),
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            fontWeight = FontWeight.SemiBold
+                                        ),
+                                        color = color,
+                                        modifier = Modifier
+                                            .widthIn(min = 96.dp, max = 180.dp)
+                                            .padding(horizontal = RedHopeSpacing.xs, vertical = 2.dp)
+                                    )
+                                }
+                            }
+                            block.rows.forEach { row ->
+                                HorizontalDivider(color = borderColor)
+                                Row(
+                                    modifier = Modifier.padding(
+                                        horizontal = RedHopeSpacing.xs,
+                                        vertical = 6.dp
+                                    )
+                                ) {
+                                    for (col in 0 until colCount) {
+                                        val cell = row.getOrElse(col) { "" }
+                                        Text(
+                                            text = parseInlineMarkdown(cell, primaryColor, codeBackground),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = color,
+                                            modifier = Modifier
+                                                .widthIn(min = 96.dp, max = 180.dp)
+                                                .padding(horizontal = RedHopeSpacing.xs, vertical = 2.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 MarkdownBlock.Divider -> {
                     HorizontalDivider(
                         color = MaterialTheme.colorScheme.outlineVariant,
@@ -185,8 +252,18 @@ private fun parseMarkdownBlocks(input: String): List<MarkdownBlock> {
     }
 
     val numberedRegex = Regex("""^(\d+)\.\s+(.*)$""")
+    val tableSeparatorRegex = Regex("""^\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?$""")
 
-    for (rawLine in lines) {
+    fun parseTableRow(line: String): List<String> =
+        line.trim()
+            .removePrefix("|")
+            .removeSuffix("|")
+            .split("|")
+            .map { it.trim() }
+
+    var index = 0
+    while (index < lines.size) {
+        val rawLine = lines[index]
         val trimmed = rawLine.trim()
         if (trimmed.startsWith("```")) {
             flushParagraph()
@@ -197,11 +274,29 @@ private fun parseMarkdownBlocks(input: String): List<MarkdownBlock> {
             } else {
                 inCodeBlock = true
             }
+            index += 1
             continue
         }
 
         if (inCodeBlock) {
             codeBuffer += rawLine
+            index += 1
+            continue
+        }
+
+        val nextTrimmed = lines.getOrNull(index + 1)?.trim().orEmpty()
+        if (trimmed.contains("|") && tableSeparatorRegex.matches(nextTrimmed)) {
+            flushParagraph()
+            val headers = parseTableRow(trimmed)
+            val rows = mutableListOf<List<String>>()
+            index += 2
+            while (index < lines.size) {
+                val rowTrimmed = lines[index].trim()
+                if (rowTrimmed.isEmpty() || !rowTrimmed.contains("|")) break
+                rows += parseTableRow(rowTrimmed)
+                index += 1
+            }
+            blocks += MarkdownBlock.Table(headers = headers, rows = rows)
             continue
         }
 
@@ -238,6 +333,7 @@ private fun parseMarkdownBlocks(input: String): List<MarkdownBlock> {
             }
             else -> paragraphBuffer += trimmed
         }
+        index += 1
     }
 
     if (inCodeBlock && codeBuffer.isNotEmpty()) {

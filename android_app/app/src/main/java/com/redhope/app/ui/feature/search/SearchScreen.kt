@@ -1,5 +1,8 @@
 package com.redhope.app.ui.feature.search
 
+import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -8,19 +11,28 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.LocationOn
+import androidx.compose.material.icons.outlined.MyLocation
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.redhope.app.data.location.DeviceLocationProvider
 import com.redhope.app.domain.model.AvailabilityLevel
 import com.redhope.app.domain.model.BloodGroup
 import com.redhope.app.domain.model.DataFreshnessLevel
@@ -41,6 +53,7 @@ import com.redhope.app.ui.components.RedHopeTextButton
 import com.redhope.app.ui.components.RedHopeTextField
 import com.redhope.app.ui.theme.LocalAppStrings
 import com.redhope.app.ui.theme.RedHopeSpacing
+import kotlinx.coroutines.launch
 
 @Composable
 fun SearchScreen(
@@ -53,8 +66,49 @@ fun SearchScreen(
     onNaturalLanguageQueryChange: (String) -> Unit = {},
     onApplyNaturalLanguageSearch: () -> Unit = {},
     onOpenEcosystemPartners: () -> Unit = {},
+    onLocationDetecting: (Boolean) -> Unit = {},
+    onUseLiveLocation: (Double, Double, String?) -> Unit = { _, _, _ -> },
+    onClearLiveLocation: () -> Unit = {},
+    onLocationError: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    val detectLocation: () -> Unit = {
+        onLocationDetecting(true)
+        scope.launch {
+            DeviceLocationProvider.fetchCurrentLocation(context).fold(
+                onSuccess = { resolved ->
+                    onUseLiveLocation(resolved.latitude, resolved.longitude, resolved.city)
+                },
+                onFailure = { err ->
+                    onLocationError(err.message ?: "Unable to detect live location.")
+                }
+            )
+        }
+    }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { grants ->
+        val granted = grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        if (granted) {
+            detectLocation()
+        } else {
+            onLocationError("Location permission denied. Enter a city to search.")
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        if (DeviceLocationProvider.hasLocationPermission(context) &&
+            !state.isUsingLiveLocation &&
+            state.locationQuery.isBlank()
+        ) {
+            detectLocation()
+        }
+    }
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(RedHopeSpacing.md),
@@ -63,7 +117,6 @@ fun SearchScreen(
         item {
             RedHopeScreenHeader(
                 title = LocalAppStrings.current.titleFindBlood,
-                onBack = onBack,
                 trailingAction = {
                     RedHopeTextButton(text = "Partners", onClick = onOpenEcosystemPartners)
                 }
@@ -129,6 +182,47 @@ fun SearchScreen(
                         imageVector = Icons.Outlined.Search,
                         contentDescription = null
                     )
+                },
+                trailingIcon = {
+                    IconButton(
+                        onClick = {
+                            if (state.isDetectingLocation) return@IconButton
+                            if (state.isUsingLiveLocation) {
+                                onClearLiveLocation()
+                            } else if (DeviceLocationProvider.hasLocationPermission(context)) {
+                                detectLocation()
+                            } else {
+                                permissionLauncher.launch(
+                                    arrayOf(
+                                        Manifest.permission.ACCESS_FINE_LOCATION,
+                                        Manifest.permission.ACCESS_COARSE_LOCATION
+                                    )
+                                )
+                            }
+                        },
+                        enabled = !state.isDetectingLocation
+                    ) {
+                        if (state.isDetectingLocation) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Outlined.MyLocation,
+                                contentDescription = if (state.isUsingLiveLocation) {
+                                    "Live location active, tap to clear"
+                                } else {
+                                    "Use live location"
+                                },
+                                tint = if (state.isUsingLiveLocation) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                }
+                            )
+                        }
+                    }
                 }
             )
         }

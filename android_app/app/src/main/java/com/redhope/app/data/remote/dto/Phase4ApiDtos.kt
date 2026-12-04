@@ -70,6 +70,11 @@ data class ApplyVolunteerRequestDto(
 )
 
 @Serializable
+data class VolunteerParticipationResponseDto(
+    val id: String
+)
+
+@Serializable
 data class CreateAbuseReportRequestDto(
     val targetType: String,
     val targetId: String,

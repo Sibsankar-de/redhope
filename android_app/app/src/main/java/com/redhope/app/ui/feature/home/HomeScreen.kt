@@ -23,10 +23,12 @@ import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.VolunteerActivism
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -59,10 +61,13 @@ private data class HomeServiceItem(
     val onClick: () -> Unit
 )
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
     campaigns: List<CommunityCampaign>,
     unreadAlertsCount: Int = 0,
+    isRefreshing: Boolean = false,
+    onRefresh: () -> Unit = {},
     onJoinCampaign: (String) -> Unit,
     onOpenSearch: () -> Unit,
     onOpenRequests: () -> Unit,
@@ -134,12 +139,17 @@ fun HomeScreen(
         )
     }
 
-    LazyColumn(
-        state = listState,
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(RedHopeSpacing.md),
-        verticalArrangement = Arrangement.spacedBy(RedHopeSpacing.md)
+    PullToRefreshBox(
+        isRefreshing = isRefreshing,
+        onRefresh = onRefresh,
+        modifier = modifier.fillMaxSize()
     ) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(RedHopeSpacing.md),
+            verticalArrangement = Arrangement.spacedBy(RedHopeSpacing.md)
+        ) {
         item {
             RedHopeScreenHeader(
                 title = "RedHope",
@@ -355,5 +365,6 @@ fun HomeScreen(
                 }
             }
         }
+    }
     }
 }

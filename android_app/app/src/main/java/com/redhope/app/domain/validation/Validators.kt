@@ -25,6 +25,33 @@ object Validators {
         }
     }
 
+    fun validateOptionalEmail(email: String): String? {
+        val trimmed = email.trim()
+        if (trimmed.isEmpty()) return null
+        return if (!emailRegex.matches(trimmed)) "Enter a valid email address." else null
+    }
+
+    fun validateLoginIdentifier(identifier: String): String? {
+        val trimmed = identifier.trim()
+        if (trimmed.isEmpty()) return "Email or phone number is required."
+        return if (trimmed.contains("@")) {
+            validateEmail(trimmed)
+        } else {
+            validatePhone(trimmed)
+        }
+    }
+
+    fun validateAge(ageText: String): String? {
+        val trimmed = ageText.trim()
+        if (trimmed.isEmpty()) return "Age is required."
+        val parsed = trimmed.toIntOrNull()
+        return if (parsed == null || parsed < 13 || parsed > 120) {
+            "Enter a valid age (13-120)."
+        } else {
+            null
+        }
+    }
+
     fun validatePassword(password: String, minLength: Int = 8): String? =
         when {
             password.isEmpty() -> "Password is required."

@@ -19,9 +19,11 @@ import { DonationsService } from './donations.service.js';
 import {
   createDonationSchema,
   listDonationsQuerySchema,
+  logMyDonationSchema,
   updateDonationSchema,
   type CreateDonationDto,
   type ListDonationsQuery,
+  type LogMyDonationDto,
   type UpdateDonationDto,
 } from './schemas/donations.schemas.js';
 
@@ -35,6 +37,14 @@ export class DonationsController {
     @Query({ schema: paginationQuerySchema }) query: PaginationQuery,
   ) {
     return this.donationsService.listMyDonations(user.id, query);
+  }
+
+  @Post('me')
+  logMyDonation(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body({ schema: logMyDonationSchema }) dto: LogMyDonationDto,
+  ) {
+    return this.donationsService.logMyDonation(user.id, dto);
   }
 
   @Get('me/summary')

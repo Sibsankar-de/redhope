@@ -130,4 +130,31 @@ describe('CommunityService', () => {
     expect(res.isVerifiedDonor).toBe(true);
     expect(res.verifiedByOrgId).toBe('org-1');
   });
+
+  it('allows a user to withdraw their own volunteer participation', async () => {
+    const { prisma, service } = createMocks();
+    prisma.volunteerParticipation.findUnique.mockResolvedValue({
+      id: 'vol-1',
+      userId: 'user-1',
+    });
+    prisma.volunteerParticipation.delete = vi.fn().mockResolvedValue({ id: 'vol-1' });
+
+    const res = await service.withdrawVolunteer('user-1', 'vol-1');
+    expect(res).toEqual({ withdrawn: true, id: 'vol-1' });
+    expect(prisma.volunteerParticipation.delete).toHaveBeenCalledWith({
+      where: { id: 'vol-1' },
+    });
+  });
+
+  it('prevents withdrawing another user volunteer participation', async () => {
+    const { prisma, service } = createMocks();
+    prisma.volunteerParticipation.findUnique.mockResolvedValue({
+      id: 'vol-1',
+      userId: 'user-other',
+    });
+
+    await expect(
+      service.withdrawVolunteer('user-1', 'vol-1'),
+    ).rejects.toThrow(ForbiddenException);
+  });
 });

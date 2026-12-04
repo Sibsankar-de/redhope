@@ -161,6 +161,26 @@ export class CommunityService {
     });
   }
 
+  async withdrawVolunteer(userId: string, participationId: string) {
+    const existing = await this.prisma.volunteerParticipation.findUnique({
+      where: { id: participationId },
+      select: { id: true, userId: true },
+    });
+    if (!existing) {
+      throw new NotFoundException('Volunteer participation not found');
+    }
+    if (existing.userId !== userId) {
+      throw new ForbiddenException(
+        'You can only withdraw your own volunteer participation',
+      );
+    }
+
+    await this.prisma.volunteerParticipation.delete({
+      where: { id: participationId },
+    });
+    return { withdrawn: true, id: participationId };
+  }
+
   async listOrganizationVolunteers(actorId: string) {
     const { organization } = await this.orgAccess.resolveForUser(
       actorId,

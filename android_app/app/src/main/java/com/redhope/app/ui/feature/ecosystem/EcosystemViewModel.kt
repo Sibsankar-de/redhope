@@ -8,6 +8,7 @@ import com.redhope.app.domain.model.JyotiLanguage
 import com.redhope.app.domain.model.PartnerCategory
 import com.redhope.app.domain.model.RegionalInitiative
 import com.redhope.app.domain.model.SubmitFeedbackInput
+import com.redhope.app.domain.model.ThemeMode
 import com.redhope.app.domain.model.VolunteerRole
 import com.redhope.app.domain.repository.EcosystemRepository
 import kotlinx.coroutines.CoroutineDispatcher
@@ -178,6 +179,16 @@ class EcosystemViewModel(
 
     fun updatePreferredLanguage(language: JyotiLanguage) {
         val updated = preferences.value.copy(preferredLanguage = language)
+        savePreferences(updated)
+    }
+
+    fun updateDefaultJyotiLanguage(language: JyotiLanguage?) {
+        val updated = preferences.value.copy(defaultJyotiLanguage = language)
+        savePreferences(updated)
+    }
+
+    fun updateThemeMode(themeMode: ThemeMode) {
+        val updated = preferences.value.copy(themeMode = themeMode)
         savePreferences(updated)
     }
 

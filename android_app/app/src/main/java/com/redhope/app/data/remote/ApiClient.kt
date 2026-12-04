@@ -52,6 +52,52 @@ class ApiClient(
     suspend fun delete(path: String): String =
         execute("DELETE", path, null)
 
+    data class BinaryResponse(
+        val statusCode: Int,
+        val bytes: ByteArray,
+        val contentType: String?,
+        val headers: Map<String, String>
+    )
+
+    suspend fun postBinary(
+        path: String,
+        bodyJson: String
+    ): BinaryResponse = withContext(ioDispatcher) {
+        val url = "${baseUrl.trimEnd('/')}/${path.trimStart('/')}"
+        val builder = Request.Builder().url(url)
+        tokenStore.getToken()?.let { token ->
+            builder.addHeader("Authorization", "Bearer $token")
+        }
+        builder.post(bodyJson.toRequestBody(jsonMediaType))
+
+        try {
+            client.newCall(builder.build()).execute().use { response ->
+                val bytes = response.body?.bytes() ?: ByteArray(0)
+                if (!response.isSuccessful) {
+                    val rawError = bytes.decodeToString()
+                    throw ApiException(
+                        statusCode = response.code,
+                        message = extractErrorMessage(rawError, response.code)
+                    )
+                }
+                val headerMap = mutableMapOf<String, String>()
+                for (i in 0 until response.headers.size) {
+                    headerMap[response.headers.name(i).lowercase()] = response.headers.value(i)
+                }
+                BinaryResponse(
+                    statusCode = response.code,
+                    bytes = bytes,
+                    contentType = response.header("Content-Type"),
+                    headers = headerMap
+                )
+            }
+        } catch (ex: ApiException) {
+            throw ex
+        } catch (ex: IOException) {
+            throw IOException("Network error: unable to reach server.", ex)
+        }
+    }
+
     private suspend fun execute(
         method: String,
         path: String,

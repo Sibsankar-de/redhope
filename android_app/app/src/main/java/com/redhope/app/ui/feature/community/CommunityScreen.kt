@@ -86,7 +86,6 @@ fun CommunityScreen(
         item {
             RedHopeScreenHeader(
                 title = LocalAppStrings.current.titleCommunity,
-                onBack = onBack,
                 trailingAction = {
                     RedHopeTextButton(text = "Donor Hub", onClick = onOpenDonorHub)
                 }

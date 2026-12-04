@@ -96,4 +96,64 @@ describe('DonationsService', () => {
     expect(eligible.isEligible).toBe(true);
     expect(eligible.daysRemaining).toBe(0);
   });
+
+  it('allows a donor to self-log a donation via logMyDonation', async () => {
+    const createRecord = vi.fn().mockResolvedValue({
+      id: 'don-self-1',
+      donorId: 'donor-1',
+      bloodGroup: BloodGroup.O_NEG,
+      unitsDonated: 1,
+      verifiedByOrg: false,
+      organization: null,
+      camp: null,
+    });
+    const notifyUser = vi.fn().mockResolvedValue({});
+
+    const prisma = {
+      donor: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: 'donor-1',
+          userId: 'user-1',
+          bloodGroup: BloodGroup.O_NEG,
+          lastDonationDate: null,
+        }),
+      },
+      $transaction: vi.fn(async (cb: (tx: unknown) => Promise<unknown>) =>
+        cb({
+          donationRecord: {
+            create: createRecord,
+            count: vi.fn().mockResolvedValue(1),
+          },
+          donor: { update: vi.fn().mockResolvedValue({}) },
+          donorMilestone: {
+            findMany: vi.fn().mockResolvedValue([]),
+            create: vi.fn().mockResolvedValue({}),
+          },
+        }),
+      ),
+    } as unknown as PrismaService;
+
+    const service = new DonationsService(
+      prisma,
+      {} as OrganizationAccessService,
+      { notifyUser } as unknown as NotificationsService,
+    );
+
+    const result = await service.logMyDonation('user-1', {
+      unitsDonated: 1,
+      organizationName: 'City Blood Bank',
+      city: 'Bengaluru',
+    });
+
+    expect(result.record.id).toBe('don-self-1');
+    expect(createRecord).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          donorId: 'donor-1',
+          verifiedByOrg: false,
+          notes: 'City Blood Bank • Bengaluru',
+        }),
+      }),
+    );
+  });
 });

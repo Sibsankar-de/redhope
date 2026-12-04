@@ -34,6 +34,17 @@ export const listDonationsQuerySchema = paginationQuerySchema.extend({
   toDate: z.coerce.date().optional(),
 });
 
+export const logMyDonationSchema = z.object({
+  bloodGroup: bloodGroupSchema.optional(),
+  unitsDonated: z.coerce.number().int().min(1).max(5).default(1),
+  donationDate: z.coerce.date().optional(),
+  organizationName: z.string().trim().max(150).optional(),
+  city: z.string().trim().max(100).optional(),
+  campName: z.string().trim().max(150).optional(),
+  notes: z.string().trim().max(500).optional(),
+});
+
 export type CreateDonationDto = z.infer<typeof createDonationSchema>;
 export type UpdateDonationDto = z.infer<typeof updateDonationSchema>;
 export type ListDonationsQuery = z.infer<typeof listDonationsQuerySchema>;
+export type LogMyDonationDto = z.infer<typeof logMyDonationSchema>;

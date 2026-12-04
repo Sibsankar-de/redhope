@@ -2,7 +2,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 
 export interface JwtClaims {
   sub: string;
-  email: string;
+  email: string | null;
   role: string;
   iat: number;
   exp: number;

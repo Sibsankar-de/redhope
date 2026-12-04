@@ -6,6 +6,7 @@ export interface LlmCompletionInput {
   systemPrompt: string;
   userPrompt: string;
   language?: string;
+  maxTokens?: number;
 }
 
 export interface LlmStreamMessage {
@@ -18,6 +19,35 @@ export interface LlmStreamInput {
   messages: LlmStreamMessage[];
   language?: string;
   maxTokens?: number;
+}
+
+const LANGUAGE_NAMES: Record<string, string> = {
+  en: 'English',
+  hi: 'Hindi',
+  bn: 'Bengali',
+  ta: 'Tamil',
+  te: 'Telugu',
+  mr: 'Marathi',
+  gu: 'Gujarati',
+  kn: 'Kannada',
+  ml: 'Malayalam',
+  pa: 'Punjabi',
+};
+
+function buildLanguageInstruction(language?: string): string {
+  if (!language || language === 'en') {
+    return 'Respond in clear, simple English.';
+  }
+  const name = LANGUAGE_NAMES[language.toLowerCase()] ?? language;
+  return `Respond strictly in ${name} (${language}) using its native script so text-to-speech speaks it naturally in ${name}.`;
+}
+
+function buildTtsAccent(language?: string): string {
+  if (!language || language === 'en') {
+    return 'Indian English accent';
+  }
+  const name = LANGUAGE_NAMES[language.toLowerCase()] ?? language;
+  return `natural ${name} accent`;
 }
 
 function buildFallbackTitle(firstMessage: string): string {
@@ -55,15 +85,12 @@ export class AiLlmProvider {
       return null;
     }
 
-    const languageInstruction =
-      input.language && input.language !== 'en'
-        ? `Respond in language code "${input.language}".`
-        : 'Respond in clear, simple English.';
+    const languageInstruction = buildLanguageInstruction(input.language);
 
     try {
       const result = await this.getClient().chat.send({
         chatRequest: {
-          model: settings.OPENROUTER_MODEL,
+          model: settings.OPENROUTER_TEXT_MODEL,
           messages: [
             {
               role: 'system',
@@ -75,7 +102,7 @@ export class AiLlmProvider {
             },
           ],
           temperature: 0.3,
-          maxTokens: 512,
+          maxTokens: input.maxTokens ?? 512,
           stream: false,
         },
       });
@@ -114,7 +141,7 @@ export class AiLlmProvider {
     try {
       const result = await this.getClient().chat.send({
         chatRequest: {
-          model: settings.OPENROUTER_MODEL,
+          model: settings.OPENROUTER_TEXT_MODEL,
           messages: [
             {
               role: 'system',
@@ -167,15 +194,12 @@ export class AiLlmProvider {
       throw new Error('OpenRouter API key is not configured.');
     }
 
-    const languageInstruction =
-      input.language && input.language !== 'en'
-        ? `Respond in language code "${input.language}".`
-        : 'Respond in clear, simple English.';
+    const languageInstruction = buildLanguageInstruction(input.language);
 
     try {
       const stream = await this.getClient().chat.send({
         chatRequest: {
-          model: settings.OPENROUTER_MODEL,
+          model: settings.OPENROUTER_TEXT_MODEL,
           messages: [
             {
               role: 'system',
@@ -200,6 +224,180 @@ export class AiLlmProvider {
         `OpenRouter streaming failed (${error instanceof Error ? error.message : 'unknown error'})`,
       );
       throw error;
+    }
+  }
+
+  /**
+   * Generates spoken audio for the given text using the configured OpenRouter TTS model.
+   */
+  async generateSpeech(
+    text: string,
+    language?: string,
+  ): Promise<{ audioBase64: string; mimeType: string } | null> {
+    const cleanText = text.trim();
+    if (!this.isConfigured() || cleanText.length === 0) {
+      return null;
+    }
+
+    const accent = buildTtsAccent(language);
+    const ttsInstruction = `Always use the same consistent, gentle, warm Indian female voice with a ${accent}. Never switch to a male voice.`;
+    const taggedInput = `[female, Indian female voice, gentle warm tone, ${accent}] ${cleanText}`;
+
+    const primaryResult = await this.requestTtsAudio({
+      model: settings.OPENROUTER_TTS_MODEL,
+      input: taggedInput,
+      response_format: 'mp3',
+      speed: 1.1,
+      seed: 2026,
+      instructions: ttsInstruction,
+    });
+
+    if (primaryResult.audio) {
+      return primaryResult.audio;
+    }
+
+    if (primaryResult.status === 400) {
+      const fallbackResult = await this.requestTtsAudio({
+        model: settings.OPENROUTER_TTS_MODEL,
+        input: taggedInput,
+        response_format: 'mp3',
+      });
+      return fallbackResult.audio;
+    }
+
+    return null;
+  }
+
+  async streamSpeechResponse(
+    text: string,
+    language?: string,
+  ): Promise<globalThis.Response | null> {
+    const cleanText = text.trim();
+    if (!this.isConfigured() || cleanText.length === 0) {
+      return null;
+    }
+
+    const accent = buildTtsAccent(language);
+    const ttsInstruction = `Always use the same consistent, gentle, warm Indian female voice with a ${accent}. Never switch to a male voice.`;
+    const taggedInput = `[female, Indian female voice, gentle warm tone, ${accent}] ${cleanText}`;
+
+    const primary = await this.fetchSpeechResponse({
+      model: settings.OPENROUTER_TTS_MODEL,
+      input: taggedInput,
+      response_format: 'mp3',
+      speed: 1.1,
+      seed: 2026,
+      instructions: ttsInstruction,
+    });
+    if (primary?.ok) {
+      return primary;
+    }
+
+    if (primary?.status === 400) {
+      const fallback = await this.fetchSpeechResponse({
+        model: settings.OPENROUTER_TTS_MODEL,
+        input: taggedInput,
+        response_format: 'mp3',
+      });
+      if (fallback?.ok) {
+        return fallback;
+      }
+    }
+
+    return null;
+  }
+
+  private async fetchSpeechResponse(
+    payload: Record<string, unknown>,
+  ): Promise<globalThis.Response | null> {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), settings.AI_TIMEOUT_MS);
+
+    try {
+      const response = await fetch(
+        'https://openrouter.ai/api/v1/audio/speech',
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${settings.OPENROUTER_API_KEY}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(payload),
+          signal: controller.signal,
+        },
+      );
+      clearTimeout(timeout);
+      if (!response.ok) {
+        const errorBody = await response.text().catch(() => '');
+        this.logger.warn(
+          `OpenRouter TTS request failed with status ${response.status}${errorBody ? `: ${errorBody.slice(0, 300)}` : ''}`,
+        );
+      }
+      return response;
+    } catch (error) {
+      clearTimeout(timeout);
+      this.logger.warn(
+        `OpenRouter TTS failed (${error instanceof Error ? error.message : 'unknown error'})`,
+      );
+      return null;
+    }
+  }
+
+  private async requestTtsAudio(
+    payload: Record<string, unknown>,
+  ): Promise<{
+    audio: { audioBase64: string; mimeType: string } | null;
+    status?: number;
+  }> {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), settings.AI_TIMEOUT_MS);
+
+    try {
+      const response = await fetch(
+        'https://openrouter.ai/api/v1/audio/speech',
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${settings.OPENROUTER_API_KEY}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(payload),
+          signal: controller.signal,
+        },
+      );
+
+      if (!response.ok) {
+        const errorBody = await response.text().catch(() => '');
+        this.logger.warn(
+          `OpenRouter TTS request failed with status ${response.status}${errorBody ? `: ${errorBody.slice(0, 300)}` : ''}`,
+        );
+        return { audio: null, status: response.status };
+      }
+
+      const contentType = response.headers.get('content-type') ?? '';
+      const buf = Buffer.from(await response.arrayBuffer());
+      if (buf.length === 0) {
+        return { audio: null, status: response.status };
+      }
+
+      const mimeType = contentType.startsWith('audio/')
+        ? (contentType.split(';')[0] ?? 'audio/mpeg')
+        : 'audio/mpeg';
+
+      return {
+        audio: {
+          audioBase64: buf.toString('base64'),
+          mimeType,
+        },
+        status: response.status,
+      };
+    } catch (error) {
+      this.logger.warn(
+        `OpenRouter TTS failed (${error instanceof Error ? error.message : 'unknown error'})`,
+      );
+      return { audio: null };
+    } finally {
+      clearTimeout(timeout);
     }
   }
 }

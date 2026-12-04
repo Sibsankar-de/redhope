@@ -6,6 +6,7 @@ import com.redhope.app.domain.model.BloodRequest
 import com.redhope.app.domain.model.CreateBloodRequestInput
 import com.redhope.app.domain.model.DonorRegistration
 import com.redhope.app.domain.model.DonorResponseStatus
+import com.redhope.app.domain.model.Gender
 import com.redhope.app.domain.model.NotificationCategory
 import com.redhope.app.domain.model.NotificationPreferences
 import com.redhope.app.domain.model.Organization
@@ -50,6 +51,9 @@ class ViewModelsTest {
             return Result.success(user)
         }
 
+        var lastRegisterLatitude: Double? = null
+        var lastRegisterLongitude: Double? = null
+
         override suspend fun register(
             fullName: String,
             email: String,
@@ -57,9 +61,18 @@ class ViewModelsTest {
             city: String,
             state: String,
             bloodGroup: BloodGroup?,
-            password: String
+            password: String,
+            latitude: Double?,
+            longitude: Double?,
+            age: Int?,
+            gender: Gender?,
+            addressLine: String,
+            district: String,
+            pincode: String
         ): Result<UserProfile> {
-            val user = UserProfile("u1", fullName, email, phone, city, state, "", null)
+            lastRegisterLatitude = latitude
+            lastRegisterLongitude = longitude
+            val user = UserProfile("u1", fullName, email, phone, city, state, addressLine, null, age, gender, district, pincode)
             this.state.value = user
             return Result.success(user)
         }
@@ -98,8 +111,20 @@ class ViewModelsTest {
             Organization("org-2", "Pune Bank", OrganizationType.HOSPITAL, "11 Rd", "Pune", "MH", 5.0, "654321", "c@d.org", "24h", true, "Verified", emptyList())
         )
 
-        override suspend fun searchOrganizations(bloodGroup: BloodGroup?, locationQuery: String): List<Organization> =
-            orgs.filter { locationQuery.isBlank() || it.city.contains(locationQuery, ignoreCase = true) }
+        var lastLatitude: Double? = null
+        var lastLongitude: Double? = null
+
+        override suspend fun searchOrganizations(
+            bloodGroup: BloodGroup?,
+            locationQuery: String,
+            latitude: Double?,
+            longitude: Double?,
+            radiusKm: Double?
+        ): List<Organization> {
+            lastLatitude = latitude
+            lastLongitude = longitude
+            return orgs.filter { locationQuery.isBlank() || it.city.contains(locationQuery, ignoreCase = true) }
+        }
 
         override suspend fun getOrganizationById(id: String): Organization? =
             orgs.firstOrNull { it.id == id }
@@ -265,19 +290,24 @@ class ViewModelsTest {
 
         assertTrue(!vm.validateRegisterStep(0))
         assertNotNull(vm.registerState.value.fullNameError)
-        assertNotNull(vm.registerState.value.emailError)
-
-        vm.onRegisterNameChange("Aarav Sharma")
-        vm.onRegisterEmailChange("aarav@example.org")
-        assertTrue(vm.validateRegisterStep(0))
-        assertNull(vm.registerState.value.fullNameError)
+        assertNotNull(vm.registerState.value.phoneError)
+        assertNotNull(vm.registerState.value.ageError)
+        assertNotNull(vm.registerState.value.genderError)
         assertNull(vm.registerState.value.emailError)
 
+        vm.onRegisterNameChange("Aarav Sharma")
+        vm.onRegisterPhoneChange("+91 98765 43210")
+        vm.onRegisterAgeChange("26")
+        vm.onRegisterGenderChange(Gender.MALE)
+        assertTrue(vm.validateRegisterStep(0))
+        assertNull(vm.registerState.value.fullNameError)
+        assertNull(vm.registerState.value.phoneError)
+        assertNull(vm.registerState.value.ageError)
+        assertNull(vm.registerState.value.genderError)
+
         assertTrue(!vm.validateRegisterStep(1))
-        assertNotNull(vm.registerState.value.phoneError)
         assertNotNull(vm.registerState.value.cityError)
 
-        vm.onRegisterPhoneChange("+91 98765 43210")
         vm.onRegisterCityChange("Bengaluru")
         assertTrue(vm.validateRegisterStep(1))
 
@@ -293,5 +323,48 @@ class ViewModelsTest {
 
         vm.submitRegister()
         assertEquals("Aarav Sharma", vm.currentUser.value?.fullName)
+        assertEquals(26, vm.currentUser.value?.age)
+        assertEquals(Gender.MALE, vm.currentUser.value?.gender)
+    }
+
+    @Test
+    fun `authViewModel and searchViewModel pass live location coordinates when detected`() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val authRepo = FakeAuthProfileRepo()
+        val authVm = AuthViewModel(authRepo, dispatcher)
+
+        authVm.onRegisterNameChange("Aarav Sharma")
+        authVm.onRegisterPhoneChange("+91 98765 43210")
+        authVm.onRegisterAgeChange("25")
+        authVm.onRegisterGenderChange(Gender.FEMALE)
+        authVm.onRegisterLocationDetected(
+            latitude = 12.9716,
+            longitude = 77.5946,
+            city = "Bengaluru",
+            state = "Karnataka",
+            addressLine = "MG Road, Indiranagar",
+            district = "Bengaluru Urban",
+            pincode = "560038"
+        )
+        authVm.onRegisterPasswordChange("StrongPass123")
+        authVm.submitRegister()
+
+        assertEquals(12.9716, authRepo.lastRegisterLatitude)
+        assertEquals(77.5946, authRepo.lastRegisterLongitude)
+        assertEquals("MG Road, Indiranagar", authVm.currentUser.value?.address)
+        assertEquals("Bengaluru Urban", authVm.currentUser.value?.district)
+        assertEquals("560038", authVm.currentUser.value?.pincode)
+
+        val orgRepo = FakeOrganizationRepo()
+        val searchVm = SearchViewModel(orgRepo, dispatcher)
+        searchVm.onUseLiveLocation(12.9716, 77.5946, "Bengaluru")
+
+        assertTrue(searchVm.uiState.value.isUsingLiveLocation)
+        assertEquals(12.9716, orgRepo.lastLatitude)
+        assertEquals(77.5946, orgRepo.lastLongitude)
+
+        searchVm.onLocationQueryChange("Pune")
+        assertTrue(!searchVm.uiState.value.isUsingLiveLocation)
+        assertNull(orgRepo.lastLatitude)
     }
 }

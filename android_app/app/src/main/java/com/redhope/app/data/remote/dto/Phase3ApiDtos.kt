@@ -4,13 +4,28 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 @Serializable
+data class JyotiUserContextDto(
+    val name: String? = null,
+    val age: Int? = null,
+    val gender: String? = null,
+    val bloodGroup: String? = null,
+    val city: String? = null,
+    val district: String? = null,
+    val state: String? = null,
+    val isDonorAvailable: Boolean? = null,
+    val daysUntilEligible: Int? = null,
+    val currentScreen: String? = null
+)
+
+@Serializable
 data class JyotiChatRequestDto(
     val conversationId: String? = null,
     val message: String,
     val language: String = "en",
     val city: String? = null,
     val latitude: Double? = null,
-    val longitude: Double? = null
+    val longitude: Double? = null,
+    val userContext: JyotiUserContextDto? = null
 )
 
 @Serializable
@@ -23,6 +38,20 @@ data class JyotiChatResponseDto(
     val navigationTarget: String? = null,
     val suggestions: List<String> = emptyList(),
     val disclaimer: String? = null
+)
+
+@Serializable
+data class JyotiVoiceChatResponseDto(
+    val conversationId: String? = null,
+    val messageId: String? = null,
+    val reply: String,
+    val intent: String? = null,
+    val language: String? = null,
+    val navigationTarget: String? = null,
+    val suggestions: List<String> = emptyList(),
+    val disclaimer: String? = null,
+    val audioBase64: String? = null,
+    val audioMimeType: String? = null
 )
 
 @Serializable

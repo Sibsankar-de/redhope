@@ -85,7 +85,11 @@ data class NaturalLanguageSearchQuery(
 
 data class JyotiUserContext(
     val userName: String = "",
+    val age: Int? = null,
+    val gender: String? = null,
     val userCity: String = "",
+    val userDistrict: String = "",
+    val userState: String = "",
     val userBloodGroup: BloodGroup? = null,
     val isDonorAvailable: Boolean = false,
     val daysUntilEligible: Int = 0,
@@ -97,6 +101,13 @@ data class JyotiUserContext(
 data class JyotiActionChip(
     val label: String,
     val target: JyotiNavigationTarget
+)
+
+data class JyotiVoiceReply(
+    val message: JyotiMessage,
+    val audioBytes: ByteArray? = null,
+    val audioBase64: String? = null,
+    val audioMimeType: String? = null
 )
 
 data class JyotiConversationSummary(

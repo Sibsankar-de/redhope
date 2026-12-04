@@ -17,6 +17,10 @@ import kotlinx.coroutines.launch
 data class SearchUiState(
     val selectedBloodGroup: BloodGroup? = null,
     val locationQuery: String = "",
+    val latitude: Double? = null,
+    val longitude: Double? = null,
+    val isUsingLiveLocation: Boolean = false,
+    val isDetectingLocation: Boolean = false,
     val naturalLanguageQuery: String = "",
     val naturalLanguageInterpretation: String? = null,
     val organizations: List<Organization> = emptyList(),
@@ -44,8 +48,54 @@ class SearchViewModel(
     }
 
     fun onLocationQueryChange(query: String) {
-        _uiState.update { it.copy(locationQuery = query) }
+        _uiState.update {
+            it.copy(
+                locationQuery = query,
+                isUsingLiveLocation = false,
+                latitude = null,
+                longitude = null
+            )
+        }
         refreshSearch()
+    }
+
+    fun onLocationDetecting(detecting: Boolean) {
+        _uiState.update { it.copy(isDetectingLocation = detecting, errorMessage = null) }
+    }
+
+    fun onUseLiveLocation(latitude: Double, longitude: Double, city: String?) {
+        _uiState.update {
+            it.copy(
+                locationQuery = city?.takeIf { c -> c.isNotBlank() } ?: it.locationQuery,
+                latitude = latitude,
+                longitude = longitude,
+                isUsingLiveLocation = true,
+                isDetectingLocation = false,
+                errorMessage = null
+            )
+        }
+        refreshSearch()
+    }
+
+    fun onClearLiveLocation() {
+        _uiState.update {
+            it.copy(
+                latitude = null,
+                longitude = null,
+                isUsingLiveLocation = false,
+                isDetectingLocation = false
+            )
+        }
+        refreshSearch()
+    }
+
+    fun onLocationError(message: String) {
+        _uiState.update {
+            it.copy(
+                isDetectingLocation = false,
+                errorMessage = message
+            )
+        }
     }
 
     fun onNaturalLanguageQueryChange(query: String) {
@@ -82,6 +132,9 @@ class SearchViewModel(
             it.copy(
                 selectedBloodGroup = null,
                 locationQuery = "",
+                latitude = null,
+                longitude = null,
+                isUsingLiveLocation = false,
                 naturalLanguageQuery = "",
                 naturalLanguageInterpretation = null
             )
@@ -96,7 +149,9 @@ class SearchViewModel(
             runCatching {
                 organizationRepository.searchOrganizations(
                     bloodGroup = current.selectedBloodGroup,
-                    locationQuery = current.locationQuery
+                    locationQuery = current.locationQuery,
+                    latitude = if (current.isUsingLiveLocation) current.latitude else null,
+                    longitude = if (current.isUsingLiveLocation) current.longitude else null
                 )
             }.fold(
                 onSuccess = { results ->

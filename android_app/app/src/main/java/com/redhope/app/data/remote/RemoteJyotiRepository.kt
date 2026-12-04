@@ -1,12 +1,13 @@
 package com.redhope.app.data.remote
 
+import android.util.Base64
 import com.redhope.app.data.local.LocalJyotiStore
 import com.redhope.app.data.remote.dto.JyotiChatRequestDto
 import com.redhope.app.data.remote.dto.JyotiChatResponseDto
 import com.redhope.app.data.remote.dto.JyotiConversationDetailDto
 import com.redhope.app.data.remote.dto.JyotiConversationListResponseDto
-import com.redhope.app.domain.jyoti.JyotiAssistantEngine
-import com.redhope.app.domain.jyoti.JyotiKnowledgeBase
+import com.redhope.app.data.remote.dto.JyotiUserContextDto
+import com.redhope.app.data.remote.dto.JyotiVoiceChatResponseDto
 import com.redhope.app.domain.jyoti.JyotiNlpParser
 import com.redhope.app.domain.model.ExtractedBloodRequest
 import com.redhope.app.domain.model.JyotiActionChip
@@ -16,6 +17,7 @@ import com.redhope.app.domain.model.JyotiLanguage
 import com.redhope.app.domain.model.JyotiMessage
 import com.redhope.app.domain.model.JyotiNavigationTarget
 import com.redhope.app.domain.model.JyotiUserContext
+import com.redhope.app.domain.model.JyotiVoiceReply
 import com.redhope.app.domain.model.NaturalLanguageSearchQuery
 import com.redhope.app.domain.repository.CommunityRepository
 import com.redhope.app.domain.repository.JyotiRepository
@@ -38,13 +40,13 @@ class RemoteJyotiRepository(
     private val _language = MutableStateFlow(localStore?.loadLanguage() ?: JyotiLanguage.ENGLISH)
     override val language: StateFlow<JyotiLanguage> = _language.asStateFlow()
 
-    private val _messages = MutableStateFlow(localStore?.loadMessages().orEmpty())
+    private val _messages = MutableStateFlow<List<JyotiMessage>>(emptyList())
     override val messages: StateFlow<List<JyotiMessage>> = _messages.asStateFlow()
 
     private val _conversations = MutableStateFlow<List<JyotiConversationSummary>>(emptyList())
     override val conversations: StateFlow<List<JyotiConversationSummary>> = _conversations.asStateFlow()
 
-    private val _activeConversationId = MutableStateFlow(localStore?.loadConversationId())
+    private val _activeConversationId = MutableStateFlow<String?>(null)
     override val activeConversationId: StateFlow<String?> = _activeConversationId.asStateFlow()
 
     override suspend fun setLanguage(language: JyotiLanguage) {
@@ -75,26 +77,25 @@ class RemoteJyotiRepository(
         )
         _messages.update { it + userMessage }
 
-        val organizations = runCatching {
-            organizationRepository.searchOrganizations(bloodGroup = null, locationQuery = "")
-        }.getOrElse { emptyList() }
-        val camps = communityRepository.camps.value
-
-        val localReply = JyotiAssistantEngine.generateReply(
-            query = trimmed,
-            language = currentLang,
-            userContext = userContext,
-            organizations = organizations,
-            camps = camps
-        )
-
         val remoteResult = runCatching {
             val payload = apiClient.json.encodeToString(
                 JyotiChatRequestDto(
                     conversationId = _activeConversationId.value,
                     message = trimmed,
                     language = currentLang.code,
-                    city = userContext.userCity.ifBlank { null }
+                    city = userContext.userCity.ifBlank { null },
+                    userContext = JyotiUserContextDto(
+                        name = userContext.userName.ifBlank { null },
+                        age = userContext.age,
+                        gender = userContext.gender,
+                        bloodGroup = userContext.userBloodGroup?.apiValue,
+                        city = userContext.userCity.ifBlank { null },
+                        district = userContext.userDistrict.ifBlank { null },
+                        state = userContext.userState.ifBlank { null },
+                        isDonorAvailable = userContext.isDonorAvailable,
+                        daysUntilEligible = userContext.daysUntilEligible,
+                        currentScreen = userContext.currentScreen
+                    )
                 )
             )
             val raw = apiClient.post("/api/v1/ai/chat", payload)
@@ -104,34 +105,107 @@ class RemoteJyotiRepository(
                 localStore?.saveConversationId(dto.conversationId)
             }
 
-            val resolvedIntent = mapBackendIntent(dto.intent) ?: localReply.intent
+            val resolvedIntent = mapBackendIntent(dto.intent) ?: JyotiIntent.GENERAL_HELP
             val remoteAction = mapNavigationAction(dto.navigationTarget)
-            val mergedActions = if (remoteAction != null && localReply.actions.none { it.target == remoteAction.target }) {
-                listOf(remoteAction) + localReply.actions
-            } else {
-                localReply.actions
-            }
+            val actions = listOfNotNull(remoteAction)
 
-            localReply.copy(
-                id = dto.messageId?.takeIf { it.isNotBlank() } ?: localReply.id,
-                text = dto.reply.ifBlank { localReply.text },
+            JyotiMessage(
+                id = dto.messageId?.takeIf { it.isNotBlank() } ?: UUID.randomUUID().toString(),
+                isFromUser = false,
+                text = dto.reply,
+                timestampLabel = "Just now",
+                language = currentLang,
                 intent = resolvedIntent,
-                actions = mergedActions,
-                isDisclaimerVisible = !dto.disclaimer.isNullOrBlank() || localReply.isDisclaimerVisible
+                actions = actions,
+                isDisclaimerVisible = !dto.disclaimer.isNullOrBlank()
             )
         }
 
-        val finalReply = remoteResult.getOrElse { error ->
-            if (isFallbackEligible(error)) {
-                localReply
-            } else {
-                return Result.failure(error)
-            }
+        val finalReply = remoteResult.getOrElse {
+            return Result.failure(IllegalStateException("Something went wrong."))
         }
 
         _messages.update { it + finalReply }
         localStore?.saveMessages(_messages.value)
         return Result.success(finalReply)
+    }
+
+    override suspend fun sendVoiceMessage(
+        text: String,
+        userContext: JyotiUserContext
+    ): Result<JyotiVoiceReply> {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty()) {
+            return Result.failure(IllegalArgumentException("Message cannot be empty"))
+        }
+
+        val currentLang = _language.value
+        val userMessage = JyotiMessage(
+            id = UUID.randomUUID().toString(),
+            isFromUser = true,
+            text = trimmed,
+            timestampLabel = "Just now",
+            language = currentLang
+        )
+        _messages.update { it + userMessage }
+
+        val remoteResult = runCatching {
+            val payload = apiClient.json.encodeToString(
+                JyotiChatRequestDto(
+                    conversationId = _activeConversationId.value,
+                    message = trimmed,
+                    language = currentLang.code,
+                    city = userContext.userCity.ifBlank { null },
+                    userContext = JyotiUserContextDto(
+                        name = userContext.userName.ifBlank { null },
+                        age = userContext.age,
+                        gender = userContext.gender,
+                        bloodGroup = userContext.userBloodGroup?.apiValue,
+                        city = userContext.userCity.ifBlank { null },
+                        district = userContext.userDistrict.ifBlank { null },
+                        state = userContext.userState.ifBlank { null },
+                        isDonorAvailable = userContext.isDonorAvailable,
+                        daysUntilEligible = userContext.daysUntilEligible,
+                        currentScreen = userContext.currentScreen
+                    )
+                )
+            )
+            val streamed = apiClient.postBinary("/api/v1/ai/voice-chat/stream", payload)
+            val convId = streamed.headers["x-conversation-id"]
+            if (!convId.isNullOrBlank()) {
+                _activeConversationId.value = convId
+                localStore?.saveConversationId(convId)
+            }
+            val replyText = streamed.headers["x-reply-text"]
+                ?.let { encoded ->
+                    runCatching { String(Base64.decode(encoded, Base64.DEFAULT), Charsets.UTF_8) }.getOrNull()
+                }
+                .orEmpty()
+
+            val assistantMessage = JyotiMessage(
+                id = streamed.headers["x-message-id"]?.takeIf { it.isNotBlank() } ?: UUID.randomUUID().toString(),
+                isFromUser = false,
+                text = replyText,
+                timestampLabel = "Just now",
+                language = currentLang,
+                intent = mapBackendIntent(streamed.headers["x-intent"]) ?: JyotiIntent.GENERAL_HELP,
+                actions = listOfNotNull(mapNavigationAction(streamed.headers["x-navigation-target"])),
+                isDisclaimerVisible = true
+            )
+            JyotiVoiceReply(
+                message = assistantMessage,
+                audioBytes = streamed.bytes.takeIf { it.isNotEmpty() },
+                audioMimeType = streamed.contentType
+            )
+        }
+
+        val voiceReply = remoteResult.getOrElse {
+            return Result.failure(IllegalStateException("Something went wrong."))
+        }
+
+        _messages.update { it + voiceReply.message }
+        localStore?.saveMessages(_messages.value)
+        return Result.success(voiceReply)
     }
 
     override suspend fun clearConversation(userContext: JyotiUserContext) {

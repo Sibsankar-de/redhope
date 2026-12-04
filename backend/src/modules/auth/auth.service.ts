@@ -25,10 +25,14 @@ const USER_PUBLIC_SELECT = {
   email: true,
   name: true,
   phone: true,
+  age: true,
+  gender: true,
   role: true,
   isActive: true,
   city: true,
+  district: true,
   state: true,
+  pincode: true,
   address: true,
   latitude: true,
   longitude: true,
@@ -41,25 +45,38 @@ export class AuthService {
   constructor(private readonly prisma: PrismaService) {}
 
   async registerUser(dto: RegisterUserDto) {
-    const existing = await this.prisma.user.findUnique({
-      where: { email: dto.email },
+    if (dto.email) {
+      const existingEmail = await this.prisma.user.findUnique({
+        where: { email: dto.email },
+        select: { id: true },
+      });
+      if (existingEmail) {
+        throw new ConflictException('Email is already registered');
+      }
+    }
+
+    const existingPhone = await this.prisma.user.findUnique({
+      where: { phone: dto.phone },
       select: { id: true },
     });
-
-    if (existing) {
-      throw new ConflictException('Email is already registered');
+    if (existingPhone) {
+      throw new ConflictException('Phone number is already registered');
     }
 
     const passwordHash = await hashPassword(dto.password);
     const user = await this.prisma.user.create({
       data: {
-        email: dto.email,
+        email: dto.email ?? null,
         passwordHash,
         name: dto.name,
         phone: dto.phone,
+        age: dto.age,
+        gender: dto.gender,
         role: UserRole.USER,
         city: dto.city,
+        district: dto.district,
         state: dto.state,
+        pincode: dto.pincode,
         address: dto.address,
         latitude: dto.latitude,
         longitude: dto.longitude,
@@ -72,8 +89,17 @@ export class AuthService {
   }
 
   async login(dto: LoginDto) {
+    const rawIdentifier = dto.identifier?.trim();
+    const lookupWhere = dto.email
+      ? { email: dto.email }
+      : dto.phone
+        ? { phone: dto.phone }
+        : rawIdentifier && rawIdentifier.includes('@')
+          ? { email: rawIdentifier.toLowerCase() }
+          : { phone: rawIdentifier };
+
     const userWithSecret = await this.prisma.user.findUnique({
-      where: { email: dto.email },
+      where: lookupWhere,
       select: {
         ...USER_PUBLIC_SELECT,
         passwordHash: true,
@@ -81,7 +107,7 @@ export class AuthService {
     });
 
     if (!userWithSecret) {
-      throw new UnauthorizedException('Invalid email or password');
+      throw new UnauthorizedException('Invalid credentials');
     }
 
     if (!userWithSecret.isActive) {
@@ -200,7 +226,7 @@ export class AuthService {
 
   private issueAccessToken(user: {
     id: string;
-    email: string;
+    email: string | null;
     role: UserRole;
   }): string {
     return signJwt(

@@ -7,6 +7,7 @@ import com.redhope.app.domain.model.BloodGroup
 import com.redhope.app.domain.model.BloodRequest
 import com.redhope.app.domain.model.DonorRegistration
 import com.redhope.app.domain.model.DonorResponseStatus
+import com.redhope.app.domain.model.Gender
 import com.redhope.app.domain.model.NotificationCategory
 import com.redhope.app.domain.model.Organization
 import com.redhope.app.domain.model.OrganizationType
@@ -24,29 +25,41 @@ import kotlinx.serialization.Serializable
 
 @Serializable
 data class LoginRequestDto(
-    val email: String,
+    val identifier: String? = null,
+    val email: String? = null,
+    val phone: String? = null,
     val password: String
 )
 
 @Serializable
 data class RegisterRequestDto(
-    val email: String,
+    val email: String? = null,
     val password: String,
     val name: String,
-    val phone: String? = null,
+    val phone: String,
+    val age: Int? = null,
+    val gender: String? = null,
     val city: String? = null,
+    val district: String? = null,
     val state: String? = null,
-    val address: String? = null
+    val pincode: String? = null,
+    val address: String? = null,
+    val latitude: Double? = null,
+    val longitude: Double? = null
 )
 
 @Serializable
 data class UserDto(
     val id: String,
-    val email: String,
+    val email: String? = null,
     val name: String,
     val phone: String? = null,
+    val age: Int? = null,
+    val gender: String? = null,
     val city: String? = null,
+    val district: String? = null,
     val state: String? = null,
+    val pincode: String? = null,
     val address: String? = null,
     val donor: DonorDto? = null
 )
@@ -308,12 +321,16 @@ fun DonorDto.toDomain(): DonorRegistration? {
 fun UserDto.toDomain(donorOverride: DonorRegistration? = null): UserProfile = UserProfile(
     id = id,
     fullName = name,
-    email = email,
+    email = email.orEmpty(),
     phone = phone.orEmpty(),
     city = city.orEmpty(),
     state = state.orEmpty(),
     address = address.orEmpty(),
-    donorRegistration = donorOverride ?: donor?.toDomain()
+    donorRegistration = donorOverride ?: donor?.toDomain(),
+    age = age,
+    gender = Gender.fromApiValue(gender),
+    district = district.orEmpty(),
+    pincode = pincode.orEmpty()
 )
 
 fun OrganizationSummaryDto.toDomain(

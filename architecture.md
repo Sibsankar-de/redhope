@@ -50,7 +50,7 @@ redhope/
 - **Runtime & Tooling:** Node.js ESM (`"type": "module"`), NestJS v12 (`@nestjs/platform-express`), TypeScript 6, Prisma ORM 7 (`@prisma/client`, `@prisma/adapter-pg`), PostgreSQL 17, Zod (`StandardSchemaValidationPipe`), Vitest (unit & e2e), `oxlint` (`--type-aware`), Prettier.
 - **Core Infrastructure & Cross-Cutting:**
   - `src/main.ts` — Application bootstrap (CORS enabled, shutdown hooks, global `StandardSchemaValidationPipe`, listens on `PORT`, default `3000`).
-  - `src/config/settings.ts` — Typed environment configuration (`DATABASE_URL`, `PORT`, `JWT_SECRET`, `JWT_EXPIRES_IN_SECONDS`, and optional `OPENROUTER_API_KEY`, `OPENROUTER_MODEL`, `AI_TIMEOUT_MS`).
+  - `src/config/settings.ts` — Typed environment configuration (`DATABASE_URL`, `PORT`, `JWT_SECRET`, `JWT_EXPIRES_IN_SECONDS`, and optional `OPENROUTER_API_KEY`, `OPENROUTER_TEXT_MODEL`, `OPENROUTER_TTS_MODEL`, `AI_TIMEOUT_MS`).
   - `src/app.module.ts` — Root NestJS module registering `PrismaModule`, feature modules, and global `JwtAuthGuard` + `RolesGuard` via `APP_GUARD`.
   - `src/prisma/prisma.module.ts`, `src/prisma/prisma.service.ts` — Global database module wrapping `PrismaClient` with `PrismaPg` and NestJS `OnModuleInit`/`OnModuleDestroy` lifecycle hooks.
   - `src/common/` — Shared auth guards/decorators (`@Public()`, `@Roles()`, `@CurrentUser()`, `JwtAuthGuard`, `RolesGuard`), Node `crypto`-based `scrypt` password hashing and HMAC-SHA256 JWT utilities, Haversine distance calculation, and shared Zod schemas (`bloodGroupSchema`, `paginationQuerySchema`, `locationSearchQuerySchema`).

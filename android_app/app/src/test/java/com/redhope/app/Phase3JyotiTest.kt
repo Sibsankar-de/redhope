@@ -144,7 +144,7 @@ class Phase3JyotiTest {
     }
 
     @Test
-    fun `remote jyoti repository falls back to on-device engine on 404`() = runTest {
+    fun `remote jyoti repository returns error instead of fallback on 404`() = runTest {
         val server = MockWebServer()
         server.enqueue(MockResponse().setResponseCode(404).setBody("""{"message":"Not Found"}"""))
         server.start()
@@ -162,10 +162,8 @@ class Phase3JyotiTest {
                 text = "Delhi में B+ रक्त खोजें",
                 userContext = JyotiUserContext(userName = "Rohan", userCity = "Delhi")
             )
-            assertTrue(result.isSuccess)
-            val reply = result.getOrThrow()
-            assertEquals(JyotiLanguage.HINDI, reply.language)
-            assertEquals(1, reply.matchedOrganizations.size)
+            assertTrue(result.isFailure)
+            assertEquals("Something went wrong.", result.exceptionOrNull()?.message)
         } finally {
             server.shutdown()
         }
@@ -360,7 +358,13 @@ class Phase3JyotiTest {
     }
 
     private class FakeOrgRepo(private val items: List<Organization>) : OrganizationRepository {
-        override suspend fun searchOrganizations(bloodGroup: BloodGroup?, locationQuery: String): List<Organization> =
+        override suspend fun searchOrganizations(
+            bloodGroup: BloodGroup?,
+            locationQuery: String,
+            latitude: Double?,
+            longitude: Double?,
+            radiusKm: Double?
+        ): List<Organization> =
             items.filter { org ->
                 val locOk = locationQuery.isBlank() || org.city.contains(locationQuery, ignoreCase = true)
                 val grpOk = bloodGroup == null || (org.availabilityFor(bloodGroup)?.unitsAvailable ?: 0) > 0

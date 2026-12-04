@@ -6,7 +6,11 @@ import {
   Param,
   Post,
   Query,
+  Res,
 } from '@nestjs/common';
+import type { Response } from 'express';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import { CurrentUser, Public } from '../../common/auth/auth.decorators.js';
 import type { AuthenticatedUser } from '../../common/auth/auth.types.js';
 import { idParamSchema } from '../../common/schemas/common.schemas.js';
@@ -45,6 +49,52 @@ export class AiController {
     @Body({ schema: chatSchema }) dto: ChatDto,
   ) {
     return this.jyotiUserService.chat(user.id, dto);
+  }
+
+  @Post('voice-chat')
+  voiceChat(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body({ schema: chatSchema }) dto: ChatDto,
+  ) {
+    return this.jyotiUserService.voiceChat(user.id, dto);
+  }
+
+  @Post('voice-chat/stream')
+  async voiceChatStream(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body({ schema: chatSchema }) dto: ChatDto,
+    @Res() res: Response,
+  ) {
+    const { chatResult, audioResponse } =
+      await this.jyotiUserService.voiceChatStream(user.id, dto);
+
+    res.setHeader('X-Conversation-Id', chatResult.conversationId);
+    res.setHeader('X-Message-Id', chatResult.messageId);
+    res.setHeader(
+      'X-Reply-Text',
+      Buffer.from(chatResult.reply, 'utf8').toString('base64'),
+    );
+    if (chatResult.intent) {
+      res.setHeader('X-Intent', chatResult.intent);
+    }
+    if (chatResult.navigationTarget) {
+      res.setHeader('X-Navigation-Target', chatResult.navigationTarget);
+    }
+
+    if (audioResponse?.body) {
+      const contentType =
+        audioResponse.headers.get('content-type') ?? 'audio/mpeg';
+      res.setHeader('Content-Type', contentType);
+      await pipeline(
+        Readable.fromWeb(
+          audioResponse.body as import('node:stream/web').ReadableStream,
+        ),
+        res,
+      );
+      return;
+    }
+
+    res.status(204).end();
   }
 
   @Get('conversations')

@@ -85,10 +85,10 @@ fun LoginScreen(
             RedHopeTextField(
                 value = state.email,
                 onValueChange = onEmailChange,
-                label = "Email",
-                placeholder = "name@example.org",
+                label = "Email or Phone Number",
+                placeholder = "name@example.org or +91 98765 43210",
                 errorMessage = state.emailError,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email)
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text)
             )
             Spacer(modifier = Modifier.height(RedHopeSpacing.md))
 

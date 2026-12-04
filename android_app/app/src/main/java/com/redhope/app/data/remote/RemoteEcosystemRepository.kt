@@ -7,6 +7,7 @@ import com.redhope.app.data.remote.dto.ExternalSourceDto
 import com.redhope.app.data.remote.dto.FeedbackDto
 import com.redhope.app.data.remote.dto.FeedbackListResponseDto
 import com.redhope.app.data.remote.dto.OutreachResponseDto
+import com.redhope.app.data.remote.dto.VolunteerParticipationResponseDto
 import com.redhope.app.domain.model.CommunityFeedback
 import com.redhope.app.domain.model.EcosystemPartner
 import com.redhope.app.domain.model.EcosystemPreferences
@@ -99,8 +100,13 @@ class RemoteEcosystemRepository(
             )
         }.orEmpty()
 
-        val allPartners = (remoteSources.orEmpty() + outreachPartners)
-            .ifEmpty { localStore?.loadPartners().orEmpty() }
+        val allPartners = if (remoteSources != null || remoteOutreach != null) {
+            (remoteSources.orEmpty() + outreachPartners).also {
+                localStore?.savePartners(it)
+            }
+        } else {
+            localStore?.loadPartners().orEmpty()
+        }
 
         _partners.value = allPartners.filter { partner ->
             val matchesCategory = category == null || partner.category == category
@@ -144,7 +150,26 @@ class RemoteEcosystemRepository(
             }
         }.orEmpty()
 
-        val allInitiatives = remoteInitiatives.ifEmpty { localStore?.loadInitiatives().orEmpty() }
+        val existingInitiatives = (_initiatives.value.ifEmpty { localStore?.loadInitiatives().orEmpty() })
+            .associateBy { it.id }
+
+        val allInitiatives = if (remoteOutreach != null) {
+            remoteInitiatives.map { item ->
+                val existing = existingInitiatives[item.id]
+                if (existing != null && existing.isVolunteering) {
+                    item.copy(
+                        isVolunteering = true,
+                        myVolunteerRole = existing.myVolunteerRole,
+                        volunteerParticipationId = existing.volunteerParticipationId,
+                        volunteersCount = maxOf(item.volunteersCount, existing.volunteersCount)
+                    )
+                } else {
+                    item
+                }
+            }.also { localStore?.saveInitiatives(it) }
+        } else {
+            localStore?.loadInitiatives().orEmpty()
+        }
         _initiatives.value = if (query.isEmpty()) {
             allInitiatives
         } else {
@@ -156,7 +181,11 @@ class RemoteEcosystemRepository(
             }
         }
 
-        _feedbackList.value = remoteFeedback?.ifEmpty { null } ?: localStore?.loadFeedback().orEmpty()
+        _feedbackList.value = if (remoteFeedback != null) {
+            remoteFeedback.also { localStore?.saveFeedback(it) }
+        } else {
+            localStore?.loadFeedback().orEmpty()
+        }
         _preferences.value = localStore?.loadPreferences() ?: _preferences.value
     }
 
@@ -177,7 +206,8 @@ class RemoteEcosystemRepository(
                         notes = "Initiative: ${target.title}"
                     )
                 )
-                client.post("/api/v1/community/volunteers/apply", body)
+                val raw = client.post("/api/v1/community/volunteers/apply", body)
+                client.json.decodeFromString<VolunteerParticipationResponseDto>(raw).id
             }
         }
 
@@ -191,6 +221,7 @@ class RemoteEcosystemRepository(
         val updated = target.copy(
             isVolunteering = true,
             myVolunteerRole = role,
+            volunteerParticipationId = remoteResult?.getOrNull() ?: target.volunteerParticipationId,
             volunteersCount = if (target.isVolunteering) target.volunteersCount else target.volunteersCount + 1
         )
         val saved = all.map { if (it.id == initiativeId) updated else it }
@@ -199,20 +230,34 @@ class RemoteEcosystemRepository(
         return Result.success(updated)
     }
 
-    override suspend fun leaveInitiativeVolunteer(initiativeId: String): Result<RegionalInitiative> = runCatching {
+    override suspend fun leaveInitiativeVolunteer(initiativeId: String): Result<RegionalInitiative> {
         val all = _initiatives.value.ifEmpty { localStore?.loadInitiatives().orEmpty() }
         val target = all.firstOrNull { it.id == initiativeId }
-            ?: throw IllegalArgumentException("Initiative not found.")
+            ?: return Result.failure(IllegalArgumentException("Initiative not found."))
+
+        val participationId = target.volunteerParticipationId
+        if (!participationId.isNullOrBlank()) {
+            val remoteResult = apiClient?.let { client ->
+                runCatching { client.delete("/api/v1/community/volunteers/$participationId") }
+            }
+            if (remoteResult != null && remoteResult.isFailure) {
+                val error = remoteResult.exceptionOrNull()
+                if (error != null && !isUnavailable(error)) {
+                    return Result.failure(error)
+                }
+            }
+        }
 
         val updated = target.copy(
             isVolunteering = false,
             myVolunteerRole = null,
+            volunteerParticipationId = null,
             volunteersCount = if (target.isVolunteering) (target.volunteersCount - 1).coerceAtLeast(0) else target.volunteersCount
         )
         val saved = all.map { if (it.id == initiativeId) updated else it }
         localStore?.saveInitiatives(saved)
         _initiatives.value = saved
-        updated
+        return Result.success(updated)
     }
 
     override suspend fun submitFeedback(input: SubmitFeedbackInput): Result<CommunityFeedback> {

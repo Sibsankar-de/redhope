@@ -22,10 +22,26 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+
+enum class JyotiVoicePhase {
+    IDLE,
+    LISTENING,
+    THINKING,
+    SPEAKING
+}
+
+data class JyotiVoiceUiState(
+    val isSessionOpen: Boolean = false,
+    val phase: JyotiVoicePhase = JyotiVoicePhase.IDLE,
+    val liveTranscript: String = "",
+    val lastReplyText: String = "",
+    val errorMessage: String? = null
+)
 
 data class JyotiUiState(
     val messages: List<JyotiMessage> = emptyList(),
@@ -53,6 +69,9 @@ class JyotiViewModel(
     private val isProcessing = MutableStateFlow(false)
     private val errorMessage = MutableStateFlow<String?>(null)
     private val currentScreen = MutableStateFlow("search")
+
+    private val _voiceState = MutableStateFlow(JyotiVoiceUiState())
+    val voiceState: StateFlow<JyotiVoiceUiState> = _voiceState.asStateFlow()
 
     val uiState: StateFlow<JyotiUiState> = combine(
         jyotiRepository.messages,
@@ -132,8 +151,8 @@ class JyotiViewModel(
         errorMessage.value = null
 
         scope.launch {
-            jyotiRepository.sendMessage(text, currentUserContext()).onFailure { err ->
-                errorMessage.value = err.message ?: "Jyoti could not process your message."
+            jyotiRepository.sendMessage(text, currentUserContext()).onFailure {
+                errorMessage.value = "Something went wrong."
             }
             isProcessing.value = false
         }
@@ -170,6 +189,85 @@ class JyotiViewModel(
         }
     }
 
+    fun openVoiceSession() {
+        _voiceState.value = JyotiVoiceUiState(
+            isSessionOpen = true,
+            phase = JyotiVoicePhase.IDLE
+        )
+    }
+
+    fun closeVoiceSession() {
+        _voiceState.value = JyotiVoiceUiState(isSessionOpen = false)
+    }
+
+    fun setVoicePhase(phase: JyotiVoicePhase) {
+        _voiceState.update {
+            it.copy(
+                phase = phase,
+                errorMessage = if (phase == JyotiVoicePhase.LISTENING) null else it.errorMessage
+            )
+        }
+    }
+
+    fun updateVoiceLiveTranscript(transcript: String) {
+        _voiceState.update { it.copy(liveTranscript = transcript, errorMessage = null) }
+    }
+
+    fun setVoiceError(message: String) {
+        _voiceState.update {
+            it.copy(
+                phase = JyotiVoicePhase.IDLE,
+                errorMessage = message
+            )
+        }
+    }
+
+    fun sendVoiceTranscript(
+        transcript: String,
+        onAudioReady: (audioBytes: ByteArray?, audioBase64: String?, mimeType: String?) -> Unit
+    ) {
+        val clean = transcript.trim()
+        if (clean.isEmpty()) {
+            setVoiceError("Didn't catch that. Tap the mic to try again.")
+            return
+        }
+        _voiceState.update {
+            it.copy(
+                phase = JyotiVoicePhase.THINKING,
+                liveTranscript = clean,
+                errorMessage = null
+            )
+        }
+        scope.launch {
+            jyotiRepository.sendVoiceMessage(clean, currentUserContext()).fold(
+                onSuccess = { voiceReply ->
+                    val hasAudio = (voiceReply.audioBytes?.isNotEmpty() == true) ||
+                        !voiceReply.audioBase64.isNullOrBlank()
+                    _voiceState.update {
+                        it.copy(
+                            phase = if (hasAudio) {
+                                JyotiVoicePhase.SPEAKING
+                            } else {
+                                JyotiVoicePhase.IDLE
+                            },
+                            lastReplyText = voiceReply.message.text,
+                            errorMessage = null
+                        )
+                    }
+                    onAudioReady(voiceReply.audioBytes, voiceReply.audioBase64, voiceReply.audioMimeType)
+                },
+                onFailure = {
+                    _voiceState.update {
+                        it.copy(
+                            phase = JyotiVoicePhase.IDLE,
+                            errorMessage = "Something went wrong."
+                        )
+                    }
+                }
+            )
+        }
+    }
+
     private fun currentUserContext(): JyotiUserContext {
         val profile = profileRepository.profile.value
         val stats = donorNetworkRepository.donorStats.value
@@ -177,7 +275,11 @@ class JyotiViewModel(
         val requests = bloodRequestRepository.requests.value
         return JyotiUserContext(
             userName = profile?.fullName.orEmpty(),
+            age = profile?.age,
+            gender = profile?.gender?.label,
             userCity = profile?.city.orEmpty(),
+            userDistrict = profile?.district.orEmpty(),
+            userState = profile?.state.orEmpty(),
             userBloodGroup = profile?.bloodGroup,
             isDonorAvailable = profile?.donorRegistration?.isAvailable == true,
             daysUntilEligible = stats.daysUntilEligible,

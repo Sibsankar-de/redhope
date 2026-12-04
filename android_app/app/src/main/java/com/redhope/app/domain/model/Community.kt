@@ -60,6 +60,7 @@ data class RegionalInitiative(
     val volunteersCount: Int,
     val isVolunteering: Boolean = false,
     val myVolunteerRole: VolunteerRole? = null,
+    val volunteerParticipationId: String? = null,
     val isRuralOutreach: Boolean = false
 )
 

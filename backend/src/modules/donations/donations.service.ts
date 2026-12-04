@@ -16,6 +16,7 @@ import { OrganizationAccessService } from '../organizations/organization-access.
 import type {
   CreateDonationDto,
   ListDonationsQuery,
+  LogMyDonationDto,
   UpdateDonationDto,
 } from './schemas/donations.schemas.js';
 
@@ -117,20 +118,95 @@ export class DonationsService {
 
     const donationDate = dto.donationDate ?? new Date();
 
+    return this.persistDonationAndMilestones({
+      donor,
+      bloodGroup: dto.bloodGroup ?? donor.bloodGroup,
+      unitsDonated: dto.unitsDonated,
+      donationDate,
+      organizationId,
+      requestId: dto.requestId,
+      campId: dto.campId,
+      notes: dto.notes,
+      verifiedByOrg: dto.verifiedByOrg,
+      recordedById: actor.id,
+    });
+  }
+
+  async logMyDonation(userId: string, dto: LogMyDonationDto) {
+    const donor = await this.prisma.donor.findUnique({
+      where: { userId },
+      select: {
+        id: true,
+        userId: true,
+        bloodGroup: true,
+        lastDonationDate: true,
+      },
+    });
+
+    if (!donor) {
+      throw new NotFoundException('Donor profile not found');
+    }
+
+    const noteParts = [
+      dto.organizationName,
+      dto.city,
+      dto.campName ? `Camp: ${dto.campName}` : undefined,
+      dto.notes,
+    ]
+      .map((part) => part?.trim())
+      .filter((part): part is string => Boolean(part));
+
+    return this.persistDonationAndMilestones({
+      donor,
+      bloodGroup: dto.bloodGroup ?? donor.bloodGroup,
+      unitsDonated: dto.unitsDonated,
+      donationDate: dto.donationDate ?? new Date(),
+      notes: noteParts.length > 0 ? noteParts.join(' • ').slice(0, 500) : undefined,
+      verifiedByOrg: false,
+      recordedById: userId,
+    });
+  }
+
+  private async persistDonationAndMilestones(input: {
+    donor: {
+      id: string;
+      userId: string | null;
+      lastDonationDate: Date | null;
+    };
+    bloodGroup: CreateDonationDto['bloodGroup'];
+    unitsDonated: number;
+    donationDate: Date;
+    organizationId?: string | null;
+    requestId?: string;
+    campId?: string;
+    notes?: string;
+    verifiedByOrg: boolean;
+    recordedById: string;
+  }) {
+    const { donor, donationDate } = input;
+
     const { record, newMilestones } = await this.prisma.$transaction(
       async (tx) => {
         const created = await tx.donationRecord.create({
           data: {
             donorId: donor.id,
-            organizationId,
-            requestId: dto.requestId,
-            campId: dto.campId,
-            bloodGroup: dto.bloodGroup ?? donor.bloodGroup,
-            unitsDonated: dto.unitsDonated,
+            organizationId: input.organizationId ?? null,
+            requestId: input.requestId,
+            campId: input.campId,
+            bloodGroup: input.bloodGroup!,
+            unitsDonated: input.unitsDonated,
             donationDate,
-            notes: dto.notes,
-            verifiedByOrg: dto.verifiedByOrg,
-            recordedById: actor.id,
+            notes: input.notes,
+            verifiedByOrg: input.verifiedByOrg,
+            recordedById: input.recordedById,
+          },
+          include: {
+            organization: {
+              select: { id: true, name: true, city: true, state: true },
+            },
+            camp: {
+              select: { id: true, title: true, venueName: true },
+            },
           },
         });
 

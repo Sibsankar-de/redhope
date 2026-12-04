@@ -1,6 +1,7 @@
 package com.redhope.app.ui.navigation
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
@@ -25,12 +26,14 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -71,6 +74,8 @@ import com.redhope.app.ui.theme.LocalAppStrings
 import com.redhope.app.ui.theme.RedHopeElevation
 import com.redhope.app.ui.theme.appStringsFor
 import com.redhope.app.ui.theme.applyAppLocale
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private object Routes {
     const val ONBOARDING = "onboarding"
@@ -161,12 +166,20 @@ fun RedHopeApp(
                         onNameChange = authViewModel::onRegisterNameChange,
                         onEmailChange = authViewModel::onRegisterEmailChange,
                         onPhoneChange = authViewModel::onRegisterPhoneChange,
+                        onAgeChange = authViewModel::onRegisterAgeChange,
+                        onGenderChange = authViewModel::onRegisterGenderChange,
+                        onAddressLineChange = authViewModel::onRegisterAddressLineChange,
                         onCityChange = authViewModel::onRegisterCityChange,
+                        onDistrictChange = authViewModel::onRegisterDistrictChange,
                         onStateChange = authViewModel::onRegisterStateChange,
+                        onPincodeChange = authViewModel::onRegisterPincodeChange,
                         onBloodGroupChange = authViewModel::onRegisterBloodGroupChange,
                         onPasswordChange = authViewModel::onRegisterPasswordChange,
                         onValidateStep = authViewModel::validateRegisterStep,
                         onSubmit = authViewModel::submitRegister,
+                        onLocationDetecting = authViewModel::onRegisterLocationDetecting,
+                        onLocationDetected = authViewModel::onRegisterLocationDetected,
+                        onLocationError = authViewModel::onRegisterLocationError,
                         onNavigateToLogin = {
                             navController.navigate(Routes.LOGIN) {
                                 launchSingleTop = true
@@ -245,6 +258,7 @@ private fun AuthenticatedShell(
     val notificationPreferences by notificationsViewModel.preferences.collectAsState()
     val profileState by profileViewModel.uiState.collectAsState()
     val jyotiState by jyotiViewModel.uiState.collectAsState()
+    val jyotiVoiceState by jyotiViewModel.voiceState.collectAsState()
     val ecosystemState by ecosystemViewModel.uiState.collectAsState()
     val ecosystemPartners by ecosystemViewModel.partners.collectAsState()
     val ecosystemInitiatives by ecosystemViewModel.initiatives.collectAsState()
@@ -261,7 +275,19 @@ private fun AuthenticatedShell(
         isFabCollapsed = false
     }
 
+    LaunchedEffect(ecosystemPreferences.effectiveJyotiLanguage) {
+        if (jyotiState.activeConversationId == null && jyotiState.messages.isEmpty()) {
+            jyotiViewModel.onLanguageSelected(ecosystemPreferences.effectiveJyotiLanguage)
+        }
+    }
+
     val strings = LocalAppStrings.current
+
+    LaunchedEffect(ecosystemPreferences.effectiveJyotiLanguage) {
+        if (jyotiState.activeConversationId == null && jyotiState.messages.isEmpty()) {
+            jyotiViewModel.onLanguageSelected(ecosystemPreferences.effectiveJyotiLanguage)
+        }
+    }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -271,6 +297,8 @@ private fun AuthenticatedShell(
                 ExtendedFloatingActionButton(
                     onClick = {
                         jyotiViewModel.setCurrentScreen(currentRoute ?: Routes.HOME)
+                        jyotiViewModel.clearConversation()
+                        jyotiViewModel.onLanguageSelected(ecosystemPreferences.effectiveJyotiLanguage)
                         navController.navigate(Routes.JYOTI)
                     },
                     expanded = !isFabCollapsed,
@@ -284,7 +312,7 @@ private fun AuthenticatedShell(
                         hoveredElevation = RedHopeElevation.floating
                     ),
                     icon = {
-                        JyotiAiLogo(size = 24.dp)
+                        JyotiAiLogo(size = 32.dp)
                     },
                     text = {
                         Text(
@@ -312,13 +340,7 @@ private fun AuthenticatedShell(
                         NavigationBarItem(
                             selected = selected,
                             onClick = {
-                                navController.navigate(tab.route) {
-                                    popUpTo(navController.graph.findStartDestination().id) {
-                                        saveState = true
-                                    }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
+                                navController.navigateToTopLevelTab(tab.route)
                             },
                             icon = {
                                 Icon(imageVector = tab.icon, contentDescription = tabLabel)
@@ -345,21 +367,40 @@ private fun AuthenticatedShell(
         NavHost(
             navController = navController,
             startDestination = Routes.HOME,
-            modifier = Modifier.padding(innerPadding)
+            modifier = Modifier
+                .padding(innerPadding)
+                .consumeWindowInsets(innerPadding)
         ) {
             composable(Routes.HOME) {
+                val homeScope = rememberCoroutineScope()
+                var isHomeRefreshing by remember { mutableStateOf(false) }
+
                 HomeScreen(
                     campaigns = campaigns,
                     unreadAlertsCount = unreadCount,
+                    isRefreshing = isHomeRefreshing,
+                    onRefresh = {
+                        if (!isHomeRefreshing) {
+                            homeScope.launch {
+                                isHomeRefreshing = true
+                                communityViewModel.refresh()
+                                notificationsViewModel.refresh()
+                                delay(400L)
+                                isHomeRefreshing = false
+                            }
+                        }
+                    },
                     onJoinCampaign = communityViewModel::joinCampaign,
-                    onOpenSearch = { navController.navigate(Routes.SEARCH) },
+                    onOpenSearch = { navController.navigateToTopLevelTab(Routes.SEARCH) },
                     onOpenRequests = { navController.navigate(Routes.REQUESTS) },
                     onOpenAlerts = { navController.navigate(Routes.NOTIFICATIONS) },
                     onOpenDonorHub = { navController.navigate(Routes.DONOR_HUB) },
-                    onOpenCommunity = { navController.navigate(Routes.COMMUNITY) },
+                    onOpenCommunity = { navController.navigateToTopLevelTab(Routes.COMMUNITY) },
                     onOpenPartners = { navController.navigate(Routes.ECOSYSTEM_PARTNERS) },
                     onOpenJyoti = {
                         jyotiViewModel.setCurrentScreen(Routes.HOME)
+                        jyotiViewModel.clearConversation()
+                        jyotiViewModel.onLanguageSelected(ecosystemPreferences.effectiveJyotiLanguage)
                         navController.navigate(Routes.JYOTI)
                     },
                     onScrollChanged = { isFabCollapsed = it }
@@ -382,12 +423,17 @@ private fun AuthenticatedShell(
                         val query = searchState.naturalLanguageQuery.trim()
                         if (query.isNotEmpty()) {
                             jyotiViewModel.setCurrentScreen(Routes.SEARCH)
+                            jyotiViewModel.clearConversation()
                             jyotiViewModel.sendQuickPrompt(query)
                             searchViewModel.onNaturalLanguageQueryChange("")
                             navController.navigate(Routes.JYOTI)
                         }
                     },
-                    onOpenEcosystemPartners = { navController.navigate(Routes.ECOSYSTEM_PARTNERS) }
+                    onOpenEcosystemPartners = { navController.navigate(Routes.ECOSYSTEM_PARTNERS) },
+                    onLocationDetecting = searchViewModel::onLocationDetecting,
+                    onUseLiveLocation = searchViewModel::onUseLiveLocation,
+                    onClearLiveLocation = searchViewModel::onClearLiveLocation,
+                    onLocationError = searchViewModel::onLocationError
                 )
             }
 
@@ -603,9 +649,16 @@ private fun AuthenticatedShell(
             composable(Routes.SETTINGS) {
                 SettingsScreen(
                     preferences = ecosystemPreferences,
+                    onThemeModeSelected = ecosystemViewModel::updateThemeMode,
                     onLanguageSelected = { lang ->
                         ecosystemViewModel.updatePreferredLanguage(lang)
-                        jyotiViewModel.onLanguageSelected(lang)
+                        if (ecosystemPreferences.defaultJyotiLanguage == null) {
+                            jyotiViewModel.onLanguageSelected(lang)
+                        }
+                    },
+                    onDefaultJyotiLanguageSelected = { lang ->
+                        ecosystemViewModel.updateDefaultJyotiLanguage(lang)
+                        jyotiViewModel.onLanguageSelected(lang ?: ecosystemPreferences.preferredLanguage)
                     },
                     onRuralModeToggle = ecosystemViewModel::updateRuralLowBandwidthMode,
                     onHighContrastToggle = ecosystemViewModel::updateHighContrastAccessibility,
@@ -644,17 +697,18 @@ private fun AuthenticatedShell(
                     onSelectConversation = jyotiViewModel::selectConversation,
                     onDeleteConversation = jyotiViewModel::deleteConversation,
                     onRefreshConversations = jyotiViewModel::refreshConversations,
+                    voiceState = jyotiVoiceState,
+                    onOpenVoiceChat = jyotiViewModel::openVoiceSession,
+                    onCloseVoiceChat = jyotiViewModel::closeVoiceSession,
+                    onVoicePhaseChange = jyotiViewModel::setVoicePhase,
+                    onVoiceLiveTranscript = jyotiViewModel::updateVoiceLiveTranscript,
+                    onVoiceError = jyotiViewModel::setVoiceError,
+                    onSendVoiceTranscript = jyotiViewModel::sendVoiceTranscript,
                     onNavigate = { target ->
                         when (target) {
                             is JyotiNavigationTarget.Search -> {
                                 searchViewModel.applyFilters(target.bloodGroup, target.locationQuery)
-                                navController.navigate(Routes.SEARCH) {
-                                    popUpTo(navController.graph.findStartDestination().id) {
-                                        saveState = true
-                                    }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
+                                navController.navigateToTopLevelTab(Routes.SEARCH)
                             }
                             is JyotiNavigationTarget.CreateRequest -> {
                                 target.prefill?.let { requestsViewModel.prefillFromExtracted(it) }
@@ -665,13 +719,7 @@ private fun AuthenticatedShell(
                                 if (target.cityQuery.isNotBlank()) {
                                     communityViewModel.onLocationQueryChange(target.cityQuery)
                                 }
-                                navController.navigate(Routes.COMMUNITY) {
-                                    popUpTo(navController.graph.findStartDestination().id) {
-                                        saveState = true
-                                    }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
+                                navController.navigateToTopLevelTab(Routes.COMMUNITY)
                             }
                             JyotiNavigationTarget.DonorHub -> navController.navigate(Routes.DONOR_HUB)
                             JyotiNavigationTarget.Requests -> navController.navigate(Routes.REQUESTS)
@@ -682,5 +730,21 @@ private fun AuthenticatedShell(
                 )
             }
         }
+    }
+}
+
+private fun NavHostController.navigateToTopLevelTab(route: String) {
+    if (route == Routes.HOME) {
+        if (!popBackStack(Routes.HOME, inclusive = false)) {
+            navigate(Routes.HOME) { launchSingleTop = true }
+        }
+        return
+    }
+    navigate(route) {
+        popUpTo(graph.findStartDestination().id) {
+            saveState = true
+        }
+        launchSingleTop = true
+        restoreState = true
     }
 }

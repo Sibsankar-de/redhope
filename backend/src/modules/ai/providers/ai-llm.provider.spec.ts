@@ -7,7 +7,7 @@ const { sendMock, openRouterCtorMock, settingsMock } = vi.hoisted(() => {
   });
   const settings = {
     OPENROUTER_API_KEY: '',
-    OPENROUTER_MODEL: 'openrouter/free',
+    OPENROUTER_TEXT_MODEL: 'openrouter/free',
     AI_TIMEOUT_MS: 15_000,
   };
   return { sendMock: send, openRouterCtorMock: ctor, settingsMock: settings };
@@ -27,7 +27,7 @@ describe('AiLlmProvider', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     settingsMock.OPENROUTER_API_KEY = '';
-    settingsMock.OPENROUTER_MODEL = 'openrouter/free';
+    settingsMock.OPENROUTER_TEXT_MODEL = 'openrouter/free';
     settingsMock.AI_TIMEOUT_MS = 15_000;
   });
 
@@ -68,7 +68,8 @@ describe('AiLlmProvider', () => {
         messages: [
           {
             role: 'system',
-            content: 'You are Jyoti.\nRespond in language code "hi".',
+            content:
+              'You are Jyoti.\nRespond strictly in Hindi (hi) using its native script so text-to-speech speaks it naturally in Hindi.',
           },
           {
             role: 'user',

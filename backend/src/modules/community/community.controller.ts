@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   Patch,
@@ -63,6 +64,14 @@ export class CommunityController {
   @Get('volunteers/me')
   listMyVolunteerParticipations(@CurrentUser() user: AuthenticatedUser) {
     return this.communityService.listMyVolunteerParticipations(user.id);
+  }
+
+  @Delete('volunteers/:id')
+  withdrawVolunteer(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', { schema: idParamSchema }) id: string,
+  ) {
+    return this.communityService.withdrawVolunteer(user.id, id);
   }
 
   @Roles(UserRole.ORGANIZATION)

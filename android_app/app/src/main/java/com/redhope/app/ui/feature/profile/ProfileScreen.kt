@@ -76,7 +76,6 @@ fun ProfileScreen(
         item {
             RedHopeScreenHeader(
                 title = strings.titleProfile,
-                onBack = onBack,
                 trailingAction = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         RedHopeTextButton(text = strings.edit, onClick = onEditProfile)

@@ -55,8 +55,24 @@ data class SubmitFeedbackInput(
     val comment: String
 )
 
+enum class ThemeMode(val storageValue: String) {
+    SYSTEM("system"),
+    LIGHT("light"),
+    DARK("dark");
+
+    companion object {
+        fun fromStorageValue(value: String?): ThemeMode =
+            entries.firstOrNull { it.storageValue.equals(value, ignoreCase = true) } ?: SYSTEM
+    }
+}
+
 data class EcosystemPreferences(
     val ruralLowBandwidthMode: Boolean = false,
     val highContrastAccessibility: Boolean = false,
-    val preferredLanguage: JyotiLanguage = JyotiLanguage.ENGLISH
-)
+    val preferredLanguage: JyotiLanguage = JyotiLanguage.ENGLISH,
+    val defaultJyotiLanguage: JyotiLanguage? = null,
+    val themeMode: ThemeMode = ThemeMode.SYSTEM
+) {
+    val effectiveJyotiLanguage: JyotiLanguage
+        get() = defaultJyotiLanguage ?: preferredLanguage
+}

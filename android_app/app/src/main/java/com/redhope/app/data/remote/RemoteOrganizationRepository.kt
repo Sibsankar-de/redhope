@@ -19,13 +19,16 @@ class RemoteOrganizationRepository(
 
     override suspend fun searchOrganizations(
         bloodGroup: BloodGroup?,
-        locationQuery: String
+        locationQuery: String,
+        latitude: Double?,
+        longitude: Double?,
+        radiusKm: Double?
     ): List<Organization> {
         val trimmedQuery = locationQuery.trim()
         return if (bloodGroup != null) {
-            searchByBloodGroup(bloodGroup, trimmedQuery)
+            searchByBloodGroup(bloodGroup, trimmedQuery, latitude, longitude, radiusKm)
         } else {
-            discoverOrganizations(trimmedQuery)
+            discoverOrganizations(trimmedQuery, latitude, longitude, radiusKm)
         }
     }
 
@@ -36,11 +39,21 @@ class RemoteOrganizationRepository(
         return dto.toDomain()
     }
 
-    private suspend fun discoverOrganizations(query: String): List<Organization> {
+    private suspend fun discoverOrganizations(
+        query: String,
+        latitude: Double?,
+        longitude: Double?,
+        radiusKm: Double?
+    ): List<Organization> {
         val params = buildList {
             add("limit=50")
             if (query.isNotEmpty()) {
                 add("q=${encode(query)}")
+            }
+            if (latitude != null && longitude != null) {
+                add("lat=$latitude")
+                add("lng=$longitude")
+                if (radiusKm != null) add("radiusKm=$radiusKm")
             }
         }.joinToString("&")
 
@@ -51,13 +64,21 @@ class RemoteOrganizationRepository(
 
     private suspend fun searchByBloodGroup(
         bloodGroup: BloodGroup,
-        cityQuery: String
+        cityQuery: String,
+        latitude: Double?,
+        longitude: Double?,
+        radiusKm: Double?
     ): List<Organization> {
         val params = buildList {
             add("bloodGroup=${encode(bloodGroup.apiValue)}")
             add("limit=50")
             if (cityQuery.isNotEmpty()) {
                 add("city=${encode(cityQuery)}")
+            }
+            if (latitude != null && longitude != null) {
+                add("lat=$latitude")
+                add("lng=$longitude")
+                if (radiusKm != null) add("radiusKm=$radiusKm")
             }
         }.joinToString("&")
 

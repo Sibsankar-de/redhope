@@ -62,8 +62,10 @@ export function createSettings(env: NodeJS.ProcessEnv = process.env) {
     'JWT_EXPIRES_IN_SECONDS',
   );
   const OPENROUTER_API_KEY = env['OPENROUTER_API_KEY']?.trim() || '';
-  const OPENROUTER_MODEL =
-    env['OPENROUTER_MODEL']?.trim() || 'openrouter/free';
+  const OPENROUTER_TEXT_MODEL =
+    env['OPENROUTER_TEXT_MODEL']?.trim() || 'openrouter/free';
+  const OPENROUTER_TTS_MODEL =
+    env['OPENROUTER_TTS_MODEL']?.trim() || 'fish-audio/s2.1-pro-free:free';
   const AI_TIMEOUT_MS = parsePositiveInt(
     env['AI_TIMEOUT_MS'],
     15_000,
@@ -89,7 +91,8 @@ export function createSettings(env: NodeJS.ProcessEnv = process.env) {
     JWT_SECRET,
     JWT_EXPIRES_IN_SECONDS,
     OPENROUTER_API_KEY,
-    OPENROUTER_MODEL,
+    OPENROUTER_TEXT_MODEL,
+    OPENROUTER_TTS_MODEL,
     AI_TIMEOUT_MS,
   } as const;
 }

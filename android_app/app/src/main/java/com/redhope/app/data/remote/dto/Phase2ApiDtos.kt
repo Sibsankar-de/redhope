@@ -287,3 +287,19 @@ data class UpdateNotificationPreferencesDto(
     val donationReminders: Boolean,
     val campaignUpdates: Boolean
 )
+
+@Serializable
+data class LogMyDonationRequestDto(
+    val bloodGroup: String,
+    val unitsDonated: Int,
+    val donationDate: String? = null,
+    val organizationName: String? = null,
+    val city: String? = null,
+    val campName: String? = null,
+    val notes: String? = null
+)
+
+@Serializable
+data class LogMyDonationResponseDto(
+    val record: DonationRecordDto
+)

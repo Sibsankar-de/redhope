@@ -13,6 +13,7 @@ import com.redhope.app.data.remote.dto.UserProfileSummaryDto
 import com.redhope.app.data.remote.dto.toDomain
 import com.redhope.app.domain.model.BloodGroup
 import com.redhope.app.domain.model.DonorRegistration
+import com.redhope.app.domain.model.Gender
 import com.redhope.app.domain.model.UserActivitySummary
 import com.redhope.app.domain.model.UserProfile
 import com.redhope.app.domain.repository.AuthRepository
@@ -75,9 +76,21 @@ class RemoteAuthProfileRepository(
     }
 
     override suspend fun login(email: String, password: String): Result<UserProfile> = runCatching {
-        val body = apiClient.json.encodeToString(
-            LoginRequestDto(email = email.trim().lowercase(), password = password)
-        )
+        val identifier = email.trim()
+        val requestDto = if (identifier.contains("@")) {
+            LoginRequestDto(
+                identifier = identifier.lowercase(),
+                email = identifier.lowercase(),
+                password = password
+            )
+        } else {
+            LoginRequestDto(
+                identifier = identifier,
+                phone = identifier,
+                password = password
+            )
+        }
+        val body = apiClient.json.encodeToString(requestDto)
         val raw = apiClient.post("/api/v1/auth/login", body)
         val authResponse = apiClient.json.decodeFromString<AuthResponseDto>(raw)
         tokenStore.saveToken(authResponse.accessToken)
@@ -95,16 +108,30 @@ class RemoteAuthProfileRepository(
         city: String,
         state: String,
         bloodGroup: BloodGroup?,
-        password: String
+        password: String,
+        latitude: Double?,
+        longitude: Double?,
+        age: Int?,
+        gender: Gender?,
+        addressLine: String,
+        district: String,
+        pincode: String
     ): Result<UserProfile> = runCatching {
         val body = apiClient.json.encodeToString(
             RegisterRequestDto(
-                email = email.trim().lowercase(),
+                email = email.trim().lowercase().ifBlank { null },
                 password = password,
                 name = fullName.trim(),
-                phone = phone.trim().ifBlank { null },
+                phone = phone.trim(),
+                age = age,
+                gender = gender?.apiValue,
+                address = addressLine.trim().ifBlank { null },
                 city = city.trim().ifBlank { null },
-                state = state.trim().ifBlank { null }
+                district = district.trim().ifBlank { null },
+                state = state.trim().ifBlank { null },
+                pincode = pincode.trim().ifBlank { null },
+                latitude = latitude,
+                longitude = longitude
             )
         )
         val raw = apiClient.post("/api/v1/auth/register", body)

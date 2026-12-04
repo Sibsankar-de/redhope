@@ -23,11 +23,45 @@ describe('AuthService', () => {
     const service = new AuthService(prisma);
     const result = await service.registerUser({
       email: 'user@example.com',
+      phone: '+919876543210',
       password: 'Password123!',
       name: 'User One',
+      age: 26,
+      gender: 'MALE',
     });
 
     expect(result.user.id).toBe('u1');
+    expect(result.accessToken).toBeTypeOf('string');
+  });
+
+  it('allows registration with phone number only (no email)', async () => {
+    const prisma = {
+      user: {
+        findUnique: vi.fn().mockResolvedValue(null),
+        create: vi.fn().mockResolvedValue({
+          id: 'u-phone',
+          email: null,
+          phone: '+919876543210',
+          name: 'Phone User',
+          age: 24,
+          gender: 'FEMALE',
+          role: UserRole.USER,
+          isActive: true,
+        }),
+      },
+    } as unknown as PrismaService;
+
+    const service = new AuthService(prisma);
+    const result = await service.registerUser({
+      phone: '+919876543210',
+      password: 'Password123!',
+      name: 'Phone User',
+      age: 24,
+      gender: 'FEMALE',
+    });
+
+    expect(result.user.id).toBe('u-phone');
+    expect(result.user.email).toBeNull();
     expect(result.accessToken).toBeTypeOf('string');
   });
 
@@ -42,6 +76,7 @@ describe('AuthService', () => {
     await expect(
       service.registerUser({
         email: 'user@example.com',
+        phone: '+919876543210',
         password: 'Password123!',
         name: 'User One',
       }),

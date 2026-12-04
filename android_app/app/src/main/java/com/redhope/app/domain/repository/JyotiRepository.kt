@@ -5,6 +5,7 @@ import com.redhope.app.domain.model.JyotiConversationSummary
 import com.redhope.app.domain.model.JyotiLanguage
 import com.redhope.app.domain.model.JyotiMessage
 import com.redhope.app.domain.model.JyotiUserContext
+import com.redhope.app.domain.model.JyotiVoiceReply
 import com.redhope.app.domain.model.NaturalLanguageSearchQuery
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -20,6 +21,8 @@ interface JyotiRepository {
     suspend fun setLanguage(language: JyotiLanguage)
     suspend fun seedWelcomeIfEmpty(userContext: JyotiUserContext)
     suspend fun sendMessage(text: String, userContext: JyotiUserContext): Result<JyotiMessage>
+    suspend fun sendVoiceMessage(text: String, userContext: JyotiUserContext): Result<JyotiVoiceReply> =
+        sendMessage(text, userContext).map { JyotiVoiceReply(message = it) }
     suspend fun clearConversation(userContext: JyotiUserContext)
     suspend fun refreshConversations(): Result<Unit> = Result.success(Unit)
     suspend fun selectConversation(conversationId: String): Result<Unit> = Result.success(Unit)

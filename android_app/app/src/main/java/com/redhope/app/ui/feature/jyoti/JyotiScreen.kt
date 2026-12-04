@@ -1,9 +1,24 @@
 package com.redhope.app.ui.feature.jyoti
 
+import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.pm.PackageManager
+import android.speech.SpeechRecognizer
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,8 +30,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -28,13 +46,20 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Menu
+import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material.icons.outlined.Translate
+import androidx.compose.material.icons.outlined.VolumeUp
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -51,18 +76,31 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.core.content.ContextCompat
 import com.redhope.app.domain.jyoti.JyotiKnowledgeBase
 import com.redhope.app.domain.model.CampRecommendation
 import com.redhope.app.domain.model.ContextualInsight
@@ -87,7 +125,11 @@ import com.redhope.app.ui.components.neumorphicSurface
 import com.redhope.app.ui.theme.RedHopeShapes
 import com.redhope.app.ui.theme.RedHopeSpacing
 import com.redhope.app.ui.theme.RedHopeStroke
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.PI
+import kotlin.math.sin
 
 @Composable
 fun JyotiScreen(
@@ -102,6 +144,13 @@ fun JyotiScreen(
     onDeleteConversation: (String) -> Unit = {},
     onRefreshConversations: () -> Unit = {},
     onNavigate: (JyotiNavigationTarget) -> Unit,
+    voiceState: JyotiVoiceUiState = JyotiVoiceUiState(),
+    onOpenVoiceChat: () -> Unit = {},
+    onCloseVoiceChat: () -> Unit = {},
+    onVoicePhaseChange: (JyotiVoicePhase) -> Unit = {},
+    onVoiceLiveTranscript: (String) -> Unit = {},
+    onVoiceError: (String) -> Unit = {},
+    onSendVoiceTranscript: (String, (ByteArray?, String?, String?) -> Unit) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
@@ -224,7 +273,11 @@ fun JyotiScreen(
             }
         }
     ) {
-        Column(modifier = Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .imePadding()
+        ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -305,30 +358,35 @@ fun JyotiScreen(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth(),
-                contentPadding = PaddingValues(RedHopeSpacing.lg),
-                verticalArrangement = Arrangement.spacedBy(RedHopeSpacing.md),
+                contentPadding = PaddingValues(
+                    horizontal = RedHopeSpacing.lg,
+                    vertical = RedHopeSpacing.md
+                ),
+                verticalArrangement = Arrangement.spacedBy(RedHopeSpacing.sm),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 item {
-                    Spacer(modifier = Modifier.height(RedHopeSpacing.md))
+                    Spacer(modifier = Modifier.height(RedHopeSpacing.lg))
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(RedHopeSpacing.sm)
+                        verticalArrangement = Arrangement.spacedBy(RedHopeSpacing.sm),
+                        modifier = Modifier.padding(horizontal = RedHopeSpacing.sm)
                     ) {
-                        JyotiAiLogo(size = 52.dp)
+                        JyotiAiLogo(size = 56.dp)
                         Text(
-                            text = "How can I help today?",
+                            text = "Hi, I'm Jyoti",
                             style = MaterialTheme.typography.headlineMedium,
                             color = MaterialTheme.colorScheme.onBackground,
                             textAlign = TextAlign.Center
                         )
                         Text(
-                            text = "Conversational blood bank & coordination assistant",
+                            text = "Ask about blood availability, urgent requests, donor eligibility, camps, or general health guidance.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center
                         )
                     }
+                    Spacer(modifier = Modifier.height(RedHopeSpacing.md))
                 }
 
                 if (state.contextualInsights.isNotEmpty()) {
@@ -340,17 +398,51 @@ fun JyotiScreen(
                     }
                 }
 
+                if (state.quickPrompts.isNotEmpty()) {
+                    item {
+                        Text(
+                            text = "Try asking",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = RedHopeSpacing.xs)
+                        )
+                    }
+                }
+
                 items(state.quickPrompts, key = { it }) { prompt ->
-                    RedHopeCard(
+                    Surface(
                         onClick = { onQuickPromptClick(prompt) },
                         modifier = Modifier.fillMaxWidth(),
-                        contentPadding = PaddingValues(horizontal = RedHopeSpacing.md, vertical = 12.dp)
-                    ) {
-                        Text(
-                            text = prompt,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurface
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
+                        border = BorderStroke(
+                            RedHopeStroke.hairline,
+                            MaterialTheme.colorScheme.outlineVariant
                         )
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = RedHopeSpacing.md, vertical = 11.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = prompt,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Spacer(modifier = Modifier.width(RedHopeSpacing.sm))
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Outlined.ArrowForward,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -372,6 +464,21 @@ fun JyotiScreen(
 
                 if (state.isProcessing) {
                     item(key = "typing_indicator") {
+                        val waitingMessages = remember {
+                            listOf(
+                                "Understanding your question...",
+                                "Checking your profile & live records...",
+                                "Responding..."
+                            )
+                        }
+                        var waitingIndex by remember { mutableIntStateOf(0) }
+                        LaunchedEffect(state.isProcessing) {
+                            waitingIndex = 0
+                            while (waitingIndex < waitingMessages.lastIndex) {
+                                delay(1300L)
+                                waitingIndex += 1
+                            }
+                        }
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(RedHopeSpacing.sm),
@@ -379,7 +486,7 @@ fun JyotiScreen(
                         ) {
                             JyotiAiLogo(size = 20.dp)
                             Text(
-                                text = "Jyoti is analyzing live records...",
+                                text = waitingMessages[waitingIndex],
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -400,8 +507,8 @@ fun JyotiScreen(
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .neumorphicSurface(cornerRadius = 14.dp),
-                shape = RoundedCornerShape(14.dp),
+                    .neumorphicSurface(cornerRadius = 24.dp),
+                shape = RoundedCornerShape(24.dp),
                 color = MaterialTheme.colorScheme.surface,
                 border = BorderStroke(RedHopeStroke.hairline, MaterialTheme.colorScheme.outline)
             ) {
@@ -481,35 +588,370 @@ fun JyotiScreen(
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
-                    val canSend = state.inputText.isNotBlank() && !state.isProcessing
-                    FilledIconButton(
-                        onClick = onSendMessage,
-                        enabled = canSend,
-                        shape = CircleShape,
-                        colors = IconButtonDefaults.filledIconButtonColors(
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary,
-                            disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                            disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant
-                        ),
-                        modifier = Modifier.size(36.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.ArrowUpward,
-                            contentDescription = "Send message",
-                            modifier = Modifier.size(18.dp)
-                        )
+                    val showSendOrLoader = state.inputText.isNotBlank() || state.isProcessing
+                    if (showSendOrLoader) {
+                        FilledIconButton(
+                            onClick = onSendMessage,
+                            enabled = !state.isProcessing,
+                            shape = CircleShape,
+                            colors = IconButtonDefaults.filledIconButtonColors(
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary,
+                                disabledContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.75f),
+                                disabledContentColor = MaterialTheme.colorScheme.onPrimary
+                            ),
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            if (state.isProcessing) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp,
+                                    color = MaterialTheme.colorScheme.onPrimary
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Outlined.ArrowUpward,
+                                    contentDescription = "Send message",
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    } else {
+                        FilledIconButton(
+                            onClick = onOpenVoiceChat,
+                            shape = CircleShape,
+                            colors = IconButtonDefaults.filledIconButtonColors(
+                                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            ),
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Mic,
+                                contentDescription = "Start voice chat",
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
                 }
             }
             Text(
-                text = JyotiKnowledgeBase.disclaimer(state.language),
-                style = MaterialTheme.typography.labelSmall,
+                text = "Jyoti can make mistakes!",
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
+                maxLines = 1,
                 modifier = Modifier.fillMaxWidth()
             )
         }
+        }
+    }
+
+    if (voiceState.isSessionOpen) {
+        JyotiVoiceSessionDialog(
+            language = state.language,
+            voiceState = voiceState,
+            onPhaseChange = onVoicePhaseChange,
+            onLiveTranscript = onVoiceLiveTranscript,
+            onError = onVoiceError,
+            onSendTranscript = onSendVoiceTranscript,
+            onClose = onCloseVoiceChat
+        )
+    }
+}
+
+@Composable
+private fun JyotiVoiceSessionDialog(
+    language: JyotiLanguage,
+    voiceState: JyotiVoiceUiState,
+    onPhaseChange: (JyotiVoicePhase) -> Unit,
+    onLiveTranscript: (String) -> Unit,
+    onError: (String) -> Unit,
+    onSendTranscript: (String, (ByteArray?, String?, String?) -> Unit) -> Unit,
+    onClose: () -> Unit
+) {
+    val context = LocalContext.current
+    val currentLanguage by rememberUpdatedState(language)
+    val coroutineScope = rememberCoroutineScope()
+    var isSessionActive by remember { mutableStateOf(true) }
+    var pendingSendJob by remember { mutableStateOf<Job?>(null) }
+
+    val voiceController = remember(context) {
+        lateinit var controllerRef: JyotiVoiceController
+        controllerRef = JyotiVoiceController(
+            context = context,
+            onPartialTranscript = onLiveTranscript,
+            onFinalTranscript = { transcript ->
+                pendingSendJob?.cancel()
+                pendingSendJob = coroutineScope.launch {
+                    delay(1200L)
+                    if (!isSessionActive) return@launch
+                    onSendTranscript(transcript) { audioBytes, audioBase64, mimeType ->
+                        if (audioBytes != null && audioBytes.isNotEmpty()) {
+                            controllerRef.playAudioBytes(audioBytes, mimeType)
+                        } else if (!audioBase64.isNullOrBlank()) {
+                            controllerRef.playBase64Audio(audioBase64, mimeType)
+                        } else if (isSessionActive) {
+                            onPhaseChange(JyotiVoicePhase.LISTENING)
+                            controllerRef.startListening(currentLanguage)
+                        }
+                    }
+                }
+            },
+            onSpeechError = { errorCode, message ->
+                if (!isSessionActive) return@JyotiVoiceController
+                if (errorCode == SpeechRecognizer.ERROR_NO_MATCH ||
+                    errorCode == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
+                ) {
+                    coroutineScope.launch {
+                        delay(350L)
+                        if (isSessionActive) {
+                            onPhaseChange(JyotiVoicePhase.LISTENING)
+                            controllerRef.startListening(currentLanguage)
+                        }
+                    }
+                } else {
+                    onError(message)
+                }
+            },
+            onPlaybackCompleted = {
+                if (isSessionActive) {
+                    onPhaseChange(JyotiVoicePhase.LISTENING)
+                    controllerRef.startListening(currentLanguage)
+                } else {
+                    onPhaseChange(JyotiVoicePhase.IDLE)
+                }
+            }
+        )
+        controllerRef
+    }
+
+    DisposableEffect(voiceController) {
+        onDispose {
+            isSessionActive = false
+            pendingSendJob?.cancel()
+            voiceController.release()
+        }
+    }
+
+    val startListeningWithLanguage: () -> Unit = {
+        onPhaseChange(JyotiVoicePhase.LISTENING)
+        voiceController.startListening(currentLanguage)
+    }
+
+    val micPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            startListeningWithLanguage()
+        } else {
+            onError("Microphone permission denied.")
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        val granted = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.RECORD_AUDIO
+        ) == PackageManager.PERMISSION_GRANTED
+        if (granted) {
+            startListeningWithLanguage()
+        } else {
+            micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+
+    val infiniteTransition = rememberInfiniteTransition(label = "voice_wave")
+    val wavePhase by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = (2f * PI).toFloat(),
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1600, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "wave_phase"
+    )
+    val pulseScale by infiniteTransition.animateFloat(
+        initialValue = 1f,
+        targetValue = if (voiceState.phase == JyotiVoicePhase.LISTENING || voiceState.phase == JyotiVoicePhase.SPEAKING) 1.18f else 1.04f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1000, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "pulse_scale"
+    )
+
+    Dialog(
+        onDismissRequest = {
+            isSessionActive = false
+            voiceController.release()
+            onClose()
+        },
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = MaterialTheme.colorScheme.background
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .padding(horizontal = RedHopeSpacing.lg, vertical = RedHopeSpacing.md),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(RedHopeSpacing.xs)
+                    ) {
+                        JyotiAiLogo(size = 26.dp)
+                        Text(
+                            text = "Jyoti Voice",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
+                        RedHopeStatusBadge(
+                            text = language.nativeName,
+                            tone = BadgeTone.PRIMARY
+                        )
+                    }
+                    IconButton(
+                        onClick = {
+                            isSessionActive = false
+                            voiceController.release()
+                            onClose()
+                        }
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Close,
+                            contentDescription = "Close voice mode"
+                        )
+                    }
+                }
+
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(RedHopeSpacing.xl)
+                ) {
+                    val primaryColor = MaterialTheme.colorScheme.primary
+                    val secondaryColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                    val isActiveWave = voiceState.phase == JyotiVoicePhase.LISTENING ||
+                        voiceState.phase == JyotiVoicePhase.SPEAKING
+
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(220.dp)
+                            .clip(CircleShape)
+                            .clickable(enabled = voiceState.phase != JyotiVoicePhase.THINKING) {
+                                when (voiceState.phase) {
+                                    JyotiVoicePhase.SPEAKING -> {
+                                        voiceController.stopPlayback()
+                                        startListeningWithLanguage()
+                                    }
+                                    JyotiVoicePhase.IDLE -> {
+                                        val granted = ContextCompat.checkSelfPermission(
+                                            context,
+                                            Manifest.permission.RECORD_AUDIO
+                                        ) == PackageManager.PERMISSION_GRANTED
+                                        if (granted) {
+                                            startListeningWithLanguage()
+                                        } else {
+                                            micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                        }
+                                    }
+                                    else -> Unit
+                                }
+                            }
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(196.dp)
+                                .scale(pulseScale)
+                                .clip(CircleShape)
+                                .background(primaryColor.copy(alpha = 0.12f))
+                        )
+                        Surface(
+                            modifier = Modifier.size(144.dp),
+                            shape = CircleShape,
+                            color = primaryColor.copy(alpha = 0.16f)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                if (voiceState.phase == JyotiVoicePhase.THINKING) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(42.dp),
+                                        strokeWidth = 3.dp,
+                                        color = primaryColor
+                                    )
+                                } else {
+                                    Canvas(modifier = Modifier.size(112.dp)) {
+                                        val w = size.width
+                                        val h = size.height
+                                        val centerY = h / 2f
+                                        val amplitude1 = if (isActiveWave) h * 0.24f else h * 0.08f
+                                        val amplitude2 = if (isActiveWave) h * 0.16f else h * 0.05f
+
+                                        val path1 = Path()
+                                        val path2 = Path()
+                                        val steps = 48
+                                        for (i in 0..steps) {
+                                            val x = (i.toFloat() / steps) * w
+                                            val t = (i.toFloat() / steps) * (2f * PI.toFloat())
+                                            val envelope = sin((i.toFloat() / steps) * PI.toFloat())
+                                            val y1 = centerY + sin(t * 2f + wavePhase) * amplitude1 * envelope
+                                            val y2 = centerY + sin(t * 2.5f - wavePhase * 1.2f) * amplitude2 * envelope
+                                            if (i == 0) {
+                                                path1.moveTo(x, y1)
+                                                path2.moveTo(x, y2)
+                                            } else {
+                                                path1.lineTo(x, y1)
+                                                path2.lineTo(x, y2)
+                                            }
+                                        }
+                                        drawPath(
+                                            path = path2,
+                                            color = secondaryColor,
+                                            style = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round)
+                                        )
+                                        drawPath(
+                                            path = path1,
+                                            color = primaryColor,
+                                            style = Stroke(width = 5.dp.toPx(), cap = StrokeCap.Round)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Text(
+                        text = when (voiceState.phase) {
+                            JyotiVoicePhase.LISTENING -> "Listening..."
+                            JyotiVoicePhase.THINKING -> "Thinking..."
+                            JyotiVoicePhase.SPEAKING -> "Speaking..."
+                            JyotiVoicePhase.IDLE -> "Tap wave to speak"
+                        },
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+
+                    if (voiceState.errorMessage != null) {
+                        RedHopeErrorBanner(message = voiceState.errorMessage)
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(RedHopeSpacing.lg))
+            }
         }
     }
 }

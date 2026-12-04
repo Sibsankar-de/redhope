@@ -1,5 +1,17 @@
 package com.redhope.app.domain.model
 
+enum class Gender(val apiValue: String, val label: String) {
+    MALE("MALE", "Male"),
+    FEMALE("FEMALE", "Female"),
+    OTHER("OTHER", "Other"),
+    PREFER_NOT_TO_SAY("PREFER_NOT_TO_SAY", "Prefer not to say");
+
+    companion object {
+        fun fromApiValue(value: String?): Gender? =
+            entries.firstOrNull { it.apiValue.equals(value, ignoreCase = true) }
+    }
+}
+
 data class DonorRegistration(
     val isRegistered: Boolean,
     val bloodGroup: BloodGroup,
@@ -16,7 +28,11 @@ data class UserProfile(
     val city: String,
     val state: String,
     val address: String,
-    val donorRegistration: DonorRegistration?
+    val donorRegistration: DonorRegistration?,
+    val age: Int? = null,
+    val gender: Gender? = null,
+    val district: String = "",
+    val pincode: String = ""
 ) {
     val isDonor: Boolean
         get() = donorRegistration?.isRegistered == true

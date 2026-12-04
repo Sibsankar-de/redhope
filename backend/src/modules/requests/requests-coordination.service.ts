@@ -410,7 +410,7 @@ export class RequestsCoordinationService {
       data: {
         requestId,
         authorId: actor.id,
-        authorName: user?.name ?? actor.email,
+        authorName: user?.name ?? actor.email ?? 'User',
         authorRole: actor.role,
         title: dto.title,
         message: dto.message,
@@ -451,7 +451,7 @@ export class RequestsCoordinationService {
       select: { name: true },
     });
 
-    const senderName = user?.name ?? actor.email;
+    const senderName = user?.name ?? actor.email ?? 'User';
     const saved = await this.prisma.bloodRequestMessage.create({
       data: {
         requestId,
@@ -533,7 +533,7 @@ export class RequestsCoordinationService {
         data: {
           requestId,
           authorId: actor.id,
-          authorName: user?.name ?? actor.email,
+          authorName: user?.name ?? actor.email ?? 'User',
           authorRole: actor.role,
           title: 'Fulfilment progress updated',
           message:

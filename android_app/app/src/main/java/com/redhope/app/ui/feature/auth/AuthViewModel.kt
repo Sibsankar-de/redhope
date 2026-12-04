@@ -1,6 +1,7 @@
 package com.redhope.app.ui.feature.auth
 
 import com.redhope.app.domain.model.BloodGroup
+import com.redhope.app.domain.model.Gender
 import com.redhope.app.domain.model.UserProfile
 import com.redhope.app.domain.repository.AuthRepository
 import com.redhope.app.domain.validation.Validators
@@ -27,13 +28,24 @@ data class RegisterFormState(
     val fullName: String = "",
     val email: String = "",
     val phone: String = "",
+    val age: String = "",
+    val gender: Gender? = null,
+    val addressLine: String = "",
     val city: String = "",
+    val district: String = "",
     val state: String = "",
+    val pincode: String = "",
+    val latitude: Double? = null,
+    val longitude: Double? = null,
+    val isDetectingLocation: Boolean = false,
+    val locationStatusMessage: String? = null,
     val bloodGroup: BloodGroup? = null,
     val password: String = "",
     val fullNameError: String? = null,
     val emailError: String? = null,
     val phoneError: String? = null,
+    val ageError: String? = null,
+    val genderError: String? = null,
     val cityError: String? = null,
     val passwordError: String? = null,
     val isSubmitting: Boolean = false,
@@ -70,7 +82,7 @@ class AuthViewModel(
 
     fun submitLogin() {
         val current = _loginState.value
-        val emailError = Validators.validateEmail(current.email)
+        val emailError = Validators.validateLoginIdentifier(current.email)
         val passwordError = Validators.validatePassword(current.password, minLength = 1)
 
         if (emailError != null || passwordError != null) {
@@ -109,12 +121,86 @@ class AuthViewModel(
         _registerState.update { it.copy(phone = value, phoneError = null, authError = null) }
     }
 
+    fun onRegisterAgeChange(value: String) {
+        val digitsOnly = value.filter { it.isDigit() }.take(3)
+        _registerState.update { it.copy(age = digitsOnly, ageError = null, authError = null) }
+    }
+
+    fun onRegisterGenderChange(value: Gender) {
+        _registerState.update { it.copy(gender = value, genderError = null, authError = null) }
+    }
+
+    fun onRegisterAddressLineChange(value: String) {
+        _registerState.update { it.copy(addressLine = value, authError = null) }
+    }
+
+    fun onRegisterDistrictChange(value: String) {
+        _registerState.update { it.copy(district = value, authError = null) }
+    }
+
+    fun onRegisterPincodeChange(value: String) {
+        val cleaned = value.filter { it.isDigit() || it.isWhitespace() || it == '-' }.take(12)
+        _registerState.update { it.copy(pincode = cleaned, authError = null) }
+    }
+
     fun onRegisterCityChange(value: String) {
         _registerState.update { it.copy(city = value, cityError = null, authError = null) }
     }
 
     fun onRegisterStateChange(value: String) {
         _registerState.update { it.copy(state = value, authError = null) }
+    }
+
+    fun onRegisterLocationDetecting(detecting: Boolean) {
+        _registerState.update {
+            it.copy(
+                isDetectingLocation = detecting,
+                locationStatusMessage = if (detecting) "Detecting your live location..." else it.locationStatusMessage
+            )
+        }
+    }
+
+    fun onRegisterLocationDetected(
+        latitude: Double,
+        longitude: Double,
+        city: String?,
+        state: String?,
+        addressLine: String? = null,
+        district: String? = null,
+        pincode: String? = null
+    ) {
+        _registerState.update { current ->
+            val resolvedAddress = addressLine?.takeIf { it.isNotBlank() } ?: current.addressLine
+            val resolvedCity = city?.takeIf { it.isNotBlank() } ?: current.city
+            val resolvedDistrict = district?.takeIf { it.isNotBlank() } ?: current.district
+            val resolvedState = state?.takeIf { it.isNotBlank() } ?: current.state
+            val resolvedPincode = pincode?.takeIf { it.isNotBlank() } ?: current.pincode
+            val label = listOfNotNull(
+                resolvedCity.takeIf { it.isNotBlank() },
+                resolvedState.takeIf { it.isNotBlank() }
+            ).joinToString(", ").ifBlank { "GPS coordinates captured" }
+            current.copy(
+                addressLine = resolvedAddress,
+                city = resolvedCity,
+                district = resolvedDistrict,
+                state = resolvedState,
+                pincode = resolvedPincode,
+                latitude = latitude,
+                longitude = longitude,
+                isDetectingLocation = false,
+                cityError = if (resolvedCity.isNotBlank()) null else current.cityError,
+                locationStatusMessage = "Using live location ($label)"
+            )
+        }
+    }
+
+    fun onRegisterLocationError(message: String) {
+        _registerState.update {
+            it.copy(
+                isDetectingLocation = false,
+                locationStatusMessage = message
+            )
+        }
     }
 
     fun onRegisterBloodGroupChange(value: BloodGroup?) {
@@ -133,19 +219,27 @@ class AuthViewModel(
         return when (step) {
             0 -> {
                 val nameError = Validators.validateMinLength(current.fullName, 2, "Full name")
-                val emailError = Validators.validateEmail(current.email)
+                val phoneError = Validators.validatePhone(current.phone)
+                val emailError = Validators.validateOptionalEmail(current.email)
+                val ageError = Validators.validateAge(current.age)
+                val genderError = if (current.gender == null) "Gender is required." else null
                 _registerState.update {
-                    it.copy(fullNameError = nameError, emailError = emailError)
+                    it.copy(
+                        fullNameError = nameError,
+                        phoneError = phoneError,
+                        emailError = emailError,
+                        ageError = ageError,
+                        genderError = genderError
+                    )
                 }
-                nameError == null && emailError == null
+                nameError == null && phoneError == null && emailError == null && ageError == null && genderError == null
             }
             1 -> {
-                val phoneError = Validators.validatePhone(current.phone)
                 val cityError = Validators.validateRequired(current.city, "City")
                 _registerState.update {
-                    it.copy(phoneError = phoneError, cityError = cityError)
+                    it.copy(cityError = cityError)
                 }
-                phoneError == null && cityError == null
+                cityError == null
             }
             2 -> true
             3 -> {
@@ -160,17 +254,21 @@ class AuthViewModel(
     fun submitRegister() {
         val current = _registerState.value
         val nameError = Validators.validateMinLength(current.fullName, 2, "Full name")
-        val emailError = Validators.validateEmail(current.email)
         val phoneError = Validators.validatePhone(current.phone)
+        val emailError = Validators.validateOptionalEmail(current.email)
+        val ageError = Validators.validateAge(current.age)
+        val genderError = if (current.gender == null) "Gender is required." else null
         val cityError = Validators.validateRequired(current.city, "City")
         val passwordError = Validators.validatePassword(current.password, minLength = 8)
 
-        if (nameError != null || emailError != null || phoneError != null || cityError != null || passwordError != null) {
+        if (nameError != null || phoneError != null || emailError != null || ageError != null || genderError != null || cityError != null || passwordError != null) {
             _registerState.update {
                 it.copy(
                     fullNameError = nameError,
-                    emailError = emailError,
                     phoneError = phoneError,
+                    emailError = emailError,
+                    ageError = ageError,
+                    genderError = genderError,
                     cityError = cityError,
                     passwordError = passwordError
                 )
@@ -187,7 +285,14 @@ class AuthViewModel(
                 city = current.city,
                 state = current.state,
                 bloodGroup = current.bloodGroup,
-                password = current.password
+                password = current.password,
+                latitude = current.latitude,
+                longitude = current.longitude,
+                age = current.age.trim().toIntOrNull(),
+                gender = current.gender,
+                addressLine = current.addressLine,
+                district = current.district,
+                pincode = current.pincode
             )
             _registerState.update { state ->
                 result.fold(
